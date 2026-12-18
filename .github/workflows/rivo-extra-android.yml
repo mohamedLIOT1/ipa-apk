@@ -1,0 +1,55 @@
+name: Build Rivo Extra Android (.apk)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-rivo-extra-android:
+    name: Rivo Extra Android
+    timeout-minutes: 120
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rivo-extra
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@1.99.1
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Assemble Rivo Extra APK
+        run: ./gradlew :composeApp:assembleStableDebug
+
+      - name: Package APK
+        run: |
+          APK_FILE=$(find composeApp/build/outputs/apk -name "*.apk" -type f | head -1)
+          cp "$APK_FILE" RivoExtra-android.apk
+
+      - name: Upload RivoExtra-android.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: rivo-extra-android-apk
+          path: rivo-extra/RivoExtra-android.apk
+
+      - name: Publish direct APK to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: rivo-extra-latest
+          name: Rivo Extra Latest (APK & IPA)
+          files: rivo-extra/RivoExtra-android.apk
+          make_latest: "true"

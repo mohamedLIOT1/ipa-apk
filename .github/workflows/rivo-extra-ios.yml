@@ -1,0 +1,83 @@
+name: Build Rivo Extra iOS (.ipa)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-rivo-extra-ios:
+    name: Rivo Extra iOS
+    timeout-minutes: 120
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: rivo-extra
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@1.99.1
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make scripts executable
+        run: chmod +x gradlew iosApp/scripts/*.sh
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: rivo-extra/iosApp/Pods
+          key: pods-rivo-extra-${{ runner.os }}-${{ hashFiles('rivo-extra/iosApp/Podfile.lock') }}
+
+      - name: Install CocoaPods dependencies
+        run: |
+          pod install --project-directory=iosApp
+          touch iosApp/Pods/.ensure-pods-stamp
+
+      - name: Build unsigned Rivo Extra app
+        env:
+          ORG_GRADLE_PROJECT_nightly: "false"
+          ORG_GRADLE_PROJECT_buildNumber: ${{ github.run_number }}
+        run: >
+          xcodebuild
+          -workspace iosApp/iosApp.xcworkspace
+          -scheme iosApp
+          -configuration Release
+          -sdk iphoneos
+          -destination 'generic/platform=iOS'
+          -derivedDataPath build/ios
+          CODE_SIGNING_ALLOWED=NO
+          CODE_SIGNING_REQUIRED=NO
+          CODE_SIGN_IDENTITY=""
+          DEVELOPMENT_TEAM=""
+          build
+
+      - name: Package IPA
+        run: |
+          APP=$(find build/ios/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" -type d | head -1)
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry RivoExtra-ios.ipa Payload
+
+      - name: Upload RivoExtra-ios.ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: rivo-extra-ios-ipa
+          path: rivo-extra/RivoExtra-ios.ipa
+
+      - name: Publish direct IPA to Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: rivo-extra-latest
+          name: Rivo Extra Latest (APK & IPA)
+          files: rivo-extra/RivoExtra-ios.ipa
+          make_latest: "true"

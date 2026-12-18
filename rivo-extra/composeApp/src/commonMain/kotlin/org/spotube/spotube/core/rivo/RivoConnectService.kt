@@ -1,0 +1,445 @@
+package org.spotube.spotube.core.rivo
+
+import io.ktor.client.call.body
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
+import org.spotube.spotube.core.audioplayer.PlayerState
+import org.spotube.spotube.core.network.HttpClientFactory
+import org.spotube.spotube.modules.settings.SettingsRepository
+
+class RivoConnectService(
+    private val httpClientFactory: HttpClientFactory,
+    private val audioPlayer: AudioPlayerInterface,
+    private val settingsRepository: SettingsRepository,
+) {
+    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val json = Json { ignoreUnknownKeys = true; isLenient = true }
+
+    private val _profile = MutableStateFlow<RivoUserDto?>(null)
+    val profile: StateFlow<RivoUserDto?> = _profile.asStateFlow()
+
+    private val _discordStatus = MutableStateFlow(RivoDiscordStatus())
+    val discordStatus: StateFlow<RivoDiscordStatus> = _discordStatus.asStateFlow()
+
+    private val _conversations = MutableStateFlow<List<RivoConversationDto>>(emptyList())
+    val conversations: StateFlow<List<RivoConversationDto>> = _conversations.asStateFlow()
+
+    private val _friends = MutableStateFlow<List<RivoUserDto>>(emptyList())
+    val friends: StateFlow<List<RivoUserDto>> = _friends.asStateFlow()
+
+    private val _followersList = MutableStateFlow<List<RivoUserDto>>(emptyList())
+    val followersList: StateFlow<List<RivoUserDto>> = _followersList.asStateFlow()
+
+    private val _followingList = MutableStateFlow<List<RivoUserDto>>(emptyList())
+    val followingList: StateFlow<List<RivoUserDto>> = _followingList.asStateFlow()
+
+    private val _friendsActivity = MutableStateFlow<List<RivoFriendActivityDto>>(emptyList())
+    val friendsActivity: StateFlow<List<RivoFriendActivityDto>> = _friendsActivity.asStateFlow()
+
+    private val _activeMessages = MutableStateFlow<List<RivoChatMessageDto>>(emptyList())
+    val activeMessages: StateFlow<List<RivoChatMessageDto>> = _activeMessages.asStateFlow()
+
+    private val _leaderboard = MutableStateFlow(RivoLeaderboardResponse())
+    val leaderboard: StateFlow<RivoLeaderboardResponse> = _leaderboard.asStateFlow()
+
+    private val _errorMessage = MutableStateFlow<String?>(null)
+    val errorMessage: StateFlow<String?> = _errorMessage.asStateFlow()
+
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _isSocialLoading = MutableStateFlow(false)
+    val isSocialLoading: StateFlow<Boolean> = _isSocialLoading.asStateFlow()
+
+    init {
+        observePlaybackForDiscordSync()
+    }
+
+    private fun observePlaybackForDiscordSync() {
+        scope.launch {
+            combine(
+                settingsRepository.userSettings,
+                audioPlayer.playerStateFlow,
+                audioPlayer.currentMediaItemFlow,
+            ) { settings, playerState, mediaItem ->
+                Triple(settings, playerState, mediaItem)
+            }
+                .distinctUntilChanged { a, b ->
+                    a.first.rivoAuthToken == b.first.rivoAuthToken &&
+                        a.first.rivoDiscordSyncEnabled == b.first.rivoDiscordSyncEnabled &&
+                        a.second == b.second &&
+                        a.third?.url == b.third?.url &&
+                        a.third?.title == b.third?.title
+                }
+                .collect { (settings, playerState, mediaItem) ->
+                    val token = settings.rivoAuthToken
+                    if (token.isBlank() || !settings.rivoDiscordSyncEnabled) return@collect
+                    val isPlaying = playerState == PlayerState.PLAYING
+                    val track = mediaItem?.let {
+                        RivoListeningTrackPayload(
+                            id = it.url,
+                            title = it.title,
+                            artist = it.artist,
+                            cover = it.coverURL,
+                            duration = audioPlayer.durationFlow.value.inWholeSeconds.toDouble(),
+                            isPlaying = isPlaying,
+                        )
+                    }
+                    val posSec = audioPlayer.positionFlow.value.inWholeSeconds.toDouble()
+                    runCatching {
+                        httpClientFactory.json.post("$RIVO_API_BASE/users/listening-activity") {
+                            header(HttpHeaders.Authorization, "Bearer $token")
+                            contentType(ContentType.Application.Json)
+                            setBody(RivoListeningRequest(track, isPlaying, posSec))
+                        }
+                    }
+                }
+        }
+    }
+
+    suspend fun login(identifier: String, password: String): Boolean {
+        return handleAuthCall(
+            endpoint = "$RIVO_API_BASE/auth/login",
+            body = json.encodeToString(
+                RivoLoginRequest.serializer(),
+                RivoLoginRequest(identifier.trim(), password.replace("\r", "").replace("\n", ""))
+            ),
+        )
+    }
+
+    suspend fun register(name: String, email: String, password: String): Boolean {
+        return handleAuthCall(
+            endpoint = "$RIVO_API_BASE/auth/register",
+            body = json.encodeToString(
+                RivoRegisterRequest.serializer(),
+                RivoRegisterRequest(name.trim(), email.trim().lowercase(), password.replace("\r", "").replace("\n", ""))
+            ),
+        )
+    }
+
+    private suspend fun handleAuthCall(endpoint: String, body: String): Boolean {
+        _isLoading.value = true
+        _errorMessage.value = null
+        return try {
+            val res = httpClientFactory.json.post(endpoint) {
+                contentType(ContentType.Application.Json)
+                setBody(body)
+            }
+            val parsed = json.decodeFromString<RivoLoginResponse>(res.body<String>())
+            if (res.status.isSuccess() && parsed.token.isNotBlank() && parsed.user != null) {
+                val current = settingsRepository.userSettings.first()
+                settingsRepository.updateSettings(
+                    current.copy(
+                        rivoAuthToken = parsed.token,
+                        rivoUserName = parsed.user.name,
+                        rivoUserId = parsed.user.resolvedId,
+                    )
+                )
+                _profile.value = parsed.user
+                refreshAll()
+                true
+            } else {
+                _errorMessage.value = parsed.error ?: "Authentication failed"
+                false
+            }
+        } catch (e: Exception) {
+            _errorMessage.value = e.message ?: "Network error"
+            false
+        } finally {
+            _isLoading.value = false
+        }
+    }
+
+    suspend fun logout() {
+        val current = settingsRepository.userSettings.first()
+        if (current.rivoAuthToken.isNotBlank()) {
+            runCatching {
+                httpClientFactory.json.post("$RIVO_API_BASE/auth/logout") {
+                    header(HttpHeaders.Authorization, "Bearer ${current.rivoAuthToken}")
+                }
+            }
+        }
+        settingsRepository.updateSettings(
+            current.copy(rivoAuthToken = "", rivoUserName = "", rivoUserId = "")
+        )
+        _profile.value = null
+        _conversations.value = emptyList()
+        _friends.value = emptyList()
+        _followersList.value = emptyList()
+        _followingList.value = emptyList()
+        _activeMessages.value = emptyList()
+        _friendsActivity.value = emptyList()
+        _leaderboard.value = RivoLeaderboardResponse()
+        _discordStatus.value = RivoDiscordStatus()
+    }
+
+    suspend fun setDiscordSyncEnabled(enabled: Boolean) {
+        val current = settingsRepository.userSettings.first()
+        settingsRepository.updateSettings(current.copy(rivoDiscordSyncEnabled = enabled))
+    }
+
+    suspend fun refreshAll() {
+        val settings = settingsRepository.userSettings.first()
+        val token = settings.rivoAuthToken
+        if (token.isBlank()) return
+        refreshMe(token)
+        refreshDiscordStatus(token)
+        refreshConversations(token)
+        refreshFriends(token)
+        refreshFriendsActivity(token)
+        refreshLeaderboard(token)
+    }
+
+    suspend fun refreshMe(tokenOverride: String? = null) {
+        val token = tokenOverride ?: settingsRepository.userSettings.first().rivoAuthToken
+        if (token.isBlank()) return
+        runCatching {
+            val res = httpClientFactory.json.get("$RIVO_API_BASE/auth/me") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+            if (res.status.isSuccess()) {
+                val parsed = json.decodeFromString<RivoProfileResponse>(res.body())
+                if (parsed.user != null) {
+                    _profile.value = parsed.user
+                }
+            }
+        }
+    }
+
+    suspend fun updateProfile(name: String? = null, bio: String? = null): Boolean {
+        val token = settingsRepository.userSettings.first().rivoAuthToken
+        if (token.isBlank()) return false
+        _isLoading.value = true
+        return try {
+            val payload = json.encodeToString(
+                RivoUpdateProfileRequest.serializer(),
+                RivoUpdateProfileRequest(name = name?.trim(), bio = bio?.trim())
+            )
+            val res = httpClientFactory.json.post("$RIVO_API_BASE/auth/update-profile") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(payload)
+            }
+            if (res.status.isSuccess()) {
+                val parsed = json.decodeFromString<RivoProfileResponse>(res.body())
+                if (parsed.user != null) {
+                    _profile.value = parsed.user
+                    val current = settingsRepository.userSettings.first()
+                    if (parsed.user.name.isNotBlank() && parsed.user.name != current.rivoUserName) {
+                        settingsRepository.updateSettings(current.copy(rivoUserName = parsed.user.name))
+                    }
+                }
+                true
+            } else false
+        } catch (_: Exception) {
+            false
+        } finally {
+            _isLoading.value = false
+        }
+    }
+
+    suspend fun togglePlaylistVisibility(playlistId: String): Boolean {
+        val token = settingsRepository.userSettings.first().rivoAuthToken
+        if (token.isBlank() || playlistId.isBlank()) return false
+        return try {
+            val res = httpClientFactory.json.post("$RIVO_API_BASE/playlists/$playlistId/toggle-visibility") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+            if (res.status.isSuccess()) {
+                val parsed = json.decodeFromString<RivoToggleVisibilityResponse>(res.body())
+                val current = _profile.value
+                if (current != null) {
+                    val updated = current.playlists.map { pl ->
+                        if (pl.id == playlistId) pl.copy(isPublic = parsed.isPublic ?: !pl.isPublic) else pl
+                    }
+                    _profile.value = current.copy(playlists = updated)
+                }
+                true
+            } else false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun refreshDiscordStatus(tokenOverride: String? = null) {
+        val token = tokenOverride ?: settingsRepository.userSettings.first().rivoAuthToken
+        if (token.isBlank()) return
+        runCatching {
+            val res = httpClientFactory.json.get("$RIVO_API_BASE/discord/status") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+            if (res.status.isSuccess()) {
+                _discordStatus.value = json.decodeFromString<RivoDiscordStatus>(res.body())
+            }
+        }
+    }
+
+    suspend fun generateDiscordLinkCode() {
+        val token = settingsRepository.userSettings.first().rivoAuthToken
+        if (token.isBlank()) return
+        _isLoading.value = true
+        try {
+            val res = httpClientFactory.json.post("$RIVO_API_BASE/discord/link-code") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+            if (res.status.isSuccess()) {
+                val parsed = json.decodeFromString<RivoLinkCodeResponse>(res.body())
+                if (parsed.code.isNotBlank()) {
+                    _discordStatus.value = _discordStatus.value.copy(linkCode = parsed.code)
+                }
+            }
+        } catch (_: Exception) {
+        } finally {
+            _isLoading.value = false
+        }
+    }
+
+    suspend fun refreshConversations(tokenOverride: String? = null) {
+        val token = tokenOverride ?: settingsRepository.userSettings.first().rivoAuthToken
+        if (token.isBlank()) return
+        runCatching {
+            val res = httpClientFactory.json.get("$RIVO_API_BASE/chat/conversations") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+            if (res.status.isSuccess()) {
+                _conversations.value =
+                    json.decodeFromString<RivoConversationsResponse>(res.body()).conversations
+            }
+        }
+    }
+
+    suspend fun refreshFriends(tokenOverride: String? = null) {
+        val token = tokenOverride ?: settingsRepository.userSettings.first().rivoAuthToken
+        if (token.isBlank()) return
+        runCatching {
+            val res = httpClientFactory.json.get("$RIVO_API_BASE/users/friends") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+            if (res.status.isSuccess()) {
+                _friends.value = json.decodeFromString<RivoFriendsResponse>(res.body()).friends
+            }
+        }
+    }
+
+    suspend fun loadSocialList(followers: Boolean) {
+        val settings = settingsRepository.userSettings.first()
+        val uid = settings.rivoUserId
+        if (uid.isBlank()) return
+        _isSocialLoading.value = true
+        try {
+            val endpoint = if (followers) "followers" else "following"
+            val res = httpClientFactory.json.get("$RIVO_API_BASE/users/$uid/$endpoint") {
+                if (settings.rivoAuthToken.isNotBlank()) {
+                    header(HttpHeaders.Authorization, "Bearer ${settings.rivoAuthToken}")
+                }
+            }
+            if (res.status.isSuccess()) {
+                val raw = res.body<String>()
+                if (followers) {
+                    _followersList.value = json.decodeFromString<RivoFollowersResponse>(raw).followers
+                } else {
+                    val parsed = json.decodeFromString<RivoFollowingResponse>(raw)
+                    _followingList.value = parsed.following.ifEmpty { parsed.users + parsed.artists }
+                }
+            }
+        } catch (_: Exception) {
+        } finally {
+            _isSocialLoading.value = false
+        }
+    }
+
+    suspend fun loadMessages(recipientId: String) {
+        val token = settingsRepository.userSettings.first().rivoAuthToken
+        if (token.isBlank()) return
+        runCatching {
+            val res = httpClientFactory.json.get("$RIVO_API_BASE/chat/$recipientId") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+            if (res.status.isSuccess()) {
+                _activeMessages.value =
+                    json.decodeFromString<RivoMessagesResponse>(res.body()).messages
+            }
+        }
+    }
+
+    suspend fun sendMessage(recipientId: String, text: String): Boolean {
+        val clean = text.trim()
+        if (clean.isBlank()) return false
+        val token = settingsRepository.userSettings.first().rivoAuthToken
+        if (token.isBlank()) return false
+        return try {
+            val res = httpClientFactory.json.post("$RIVO_API_BASE/chat/send") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+                contentType(ContentType.Application.Json)
+                setBody(RivoSendMessageRequest(recipientId, clean))
+            }
+            if (res.status.isSuccess()) {
+                val parsed = json.decodeFromString<RivoSendMessageResponse>(res.body())
+                parsed.message?.let { msg -> _activeMessages.value = _activeMessages.value + msg }
+                refreshConversations(token)
+                true
+            } else false
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun sendJamInvite(recipientId: String, roomCode: String): Boolean {
+        val code = roomCode.trim().uppercase()
+        if (code.isBlank()) return false
+        return sendMessage(recipientId, "Let's listen together in real-time! Jam Room: $code")
+    }
+
+    suspend fun refreshFriendsActivity(tokenOverride: String? = null) {
+        val token = tokenOverride ?: settingsRepository.userSettings.first().rivoAuthToken
+        if (token.isBlank()) return
+        _isLoading.value = true
+        try {
+            val res = httpClientFactory.json.get("$RIVO_API_BASE/users/listening-activity") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+            if (res.status.isSuccess()) {
+                _friendsActivity.value =
+                    json.decodeFromString<RivoActivitiesResponse>(res.body()).activities
+            }
+        } catch (_: Exception) {
+        } finally {
+            _isLoading.value = false
+        }
+    }
+
+    suspend fun refreshLeaderboard(tokenOverride: String? = null) {
+        val token = tokenOverride ?: settingsRepository.userSettings.first().rivoAuthToken
+        _isLoading.value = true
+        try {
+            val res = httpClientFactory.json.get("$RIVO_API_BASE/stats/leaderboard") {
+                if (token.isNotBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+            }
+            if (res.status.isSuccess()) {
+                _leaderboard.value = json.decodeFromString<RivoLeaderboardResponse>(res.body())
+            }
+        } catch (_: Exception) {
+        } finally {
+            _isLoading.value = false
+        }
+    }
+}
