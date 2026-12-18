@@ -47,7 +47,7 @@ plugins {
 }
 
 val bundleId = "com.rivo.extra"
-val version = "6.2.0"
+val version = "6.3.0"
 // Set to N to release <version>-beta.N (same app id, icons and name as stable); null for a plain stable release.
 // Installer metadata (packageVersion) must stay numeric, so it keeps using plain `version`.
 val betaNumber: Int? = null
@@ -82,8 +82,8 @@ val isProductionBuild = providers.gradleProperty("production").map { it.toBoolea
     }
 )
 val targetName = "Rivo Extra"
-val homePageUrl = "https://github.com/mohamedLIOT1/rivo"
-val repositoryUrl = "https://github.com/mohamedLIOT1/rivo"
+val homePageUrl = "https://github.com/mohamedLIOT1/ipa-apk"
+val repositoryUrl = "https://github.com/mohamedLIOT1/ipa-apk"
 val appVersionName = if (betaNumber != null) "$version-beta.$betaNumber" else version
 val appBuildNumber = if (isNightly) nightlyBuildNumber else buildNumber
 val appRepositoryUrl = repositoryUrl
