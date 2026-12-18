@@ -1,0 +1,42 @@
+name: Publish SemVer OTA Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'SemVer release tag (e.g. v6.3.0)'
+        required: true
+        type: string
+      title:
+        description: 'Release title'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  publish-ota:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copy latest APK/IPA from rivo-extra-latest to SemVer tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          TITLE: ${{ inputs.title }}
+        run: |
+          mkdir -p ota_assets
+          gh release download rivo-extra-latest -R "${{ github.repository }}" -D ota_assets || true
+          ls -lh ota_assets
+          if ! gh release view "$TAG" -R "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "${{ github.repository }}" \
+              --title "${TITLE:-Rivo Extra $TAG}" \
+              --notes "Rivo Extra OTA release $TAG" \
+              --latest
+          fi
+          if [ -f ota_assets/RivoExtra-android.apk ]; then
+            gh release upload "$TAG" ota_assets/RivoExtra-android.apk -R "${{ github.repository }}" --clobber
+          fi
+          if [ -f ota_assets/RivoExtra-ios.ipa ]; then
+            gh release upload "$TAG" ota_assets/RivoExtra-ios.ipa -R "${{ github.repository }}" --clobber
+          fi
