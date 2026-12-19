@@ -134,6 +134,12 @@ class JamRoomService(
     private val _shuffleEnabled = MutableStateFlow(false)
     val shuffleEnabled: StateFlow<Boolean> = _shuffleEnabled.asStateFlow()
 
+    val hostOnlyControl: StateFlow<Boolean> = jamClient.hostOnlyControl
+
+    fun setControlMode(hostOnly: Boolean) = jamClient.setControlMode(hostOnly)
+
+    fun requestSync() = jamClient.requestSync()
+
     private var localDisplayName: String = ""
 
     /** Display name of the local participant. */
@@ -232,9 +238,10 @@ class JamRoomService(
     // ---------- Session lifecycle ----------
 
     suspend fun createRoom(): Result<String> {
-        val serverUrl = serverUrl() ?: return Result.failure(IllegalStateException(getString(Res.string.jam_error_no_server)))
+        val serverUrl = serverUrl()
         val deviceKey = deviceKey()
         localDisplayName = participantName(deviceKey)
+        val authToken = settingsRepository.userSettings.value.rivoAuthToken.ifBlank { null }
         enter()
 
         // A fresh code is almost never taken; retry the rare collision with another one.
@@ -245,7 +252,7 @@ class JamRoomService(
             code = JamRoomCode.generate()
             result = jamClient.connect(
                 serverUrl, code, jamParticipantKey(deviceKey, code), localDisplayName, create = true,
-                deviceDigest = jamDeviceDigest(code))
+                deviceDigest = jamDeviceDigest(code), authToken = authToken)
             val taken = (result.exceptionOrNull() as? JamRoomException)?.code == "room_taken"
         } while (taken && ++attempts < CREATE_ATTEMPTS)
 
@@ -258,18 +265,19 @@ class JamRoomService(
     }
 
     suspend fun joinRoom(code: String): Result<Unit> {
-        val serverUrl = serverUrl() ?: return Result.failure(IllegalStateException(getString(Res.string.jam_error_no_server)))
+        val serverUrl = serverUrl()
         val normalized = JamRoomCode.normalize(code)
         if (!JamRoomCode.isValid(normalized)) {
             return Result.failure(IllegalArgumentException(getString(Res.string.jam_error_invalid_code)))
         }
         val deviceKey = deviceKey()
         localDisplayName = participantName(deviceKey)
+        val authToken = settingsRepository.userSettings.value.rivoAuthToken.ifBlank { null }
         enter()
 
         val welcome = jamClient.connect(
             serverUrl, normalized, jamParticipantKey(deviceKey, normalized), localDisplayName, create = false,
-            deviceDigest = jamDeviceDigest(normalized))
+            deviceDigest = jamDeviceDigest(normalized), authToken = authToken)
             .getOrElse {
                 inRoom = false
                 return Result.failure(it)
@@ -909,13 +917,17 @@ class JamRoomService(
 
     // ---------- Helpers ----------
 
-    private fun serverUrl(): String? =
-        settingsRepository.userSettings.value.jamServerUrl.trim().ifBlank { null }
+    private fun serverUrl(): String =
+        settingsRepository.userSettings.value.jamServerUrl.trim()
+            .ifBlank { org.spotube.spotube.core.rivo.RIVO_ORIGIN }
 
-    private suspend fun participantName(deviceKey: String): String =
-        JamNames.normalize(settingsRepository.userSettings.value.jamParticipantName)
+    private suspend fun participantName(deviceKey: String): String {
+        val s = settingsRepository.userSettings.value
+        val preferred = s.jamParticipantName.ifBlank { s.rivoUserName }
+        return JamNames.normalize(preferred)
             .take(JamNames.MAX_LENGTH)
             .ifBlank { JamNames.generate(deviceKey) }
+    }
 
     /** The name this device gets when the user hasn't picked one; the same every time. */
     suspend fun defaultParticipantName(): String = JamNames.generate(deviceKey())
@@ -973,7 +985,7 @@ class JamRoomService(
                 popularity = null,
                 isrcCode = null,
                 externalUri = null),
-            url = "",
+            url = url.takeIf { it.startsWith("http", ignoreCase = true) }.orEmpty(),
             protocol = runCatching { StreamProtocol.valueOf(protocol.ifBlank { "PROGRESSIVE" }) }
                 .getOrDefault(StreamProtocol.PROGRESSIVE),
             addedBy = addedBy)

@@ -29,6 +29,9 @@ import org.spotube.plugin_interfaces.plugin_apis.metadata.search.MetadataSearchR
 import org.spotube.plugin_interfaces.plugin_apis.metadata.search.MetadataSupportedSearchType
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.plugin_interfaces.plugin_apis.metadata.user.MetadataUser
+import org.spotube.plugin_interfaces.plugin_apis.metadata.common.Thumbnail
+import org.spotube.spotube.core.rivo.RivoConnectService
+import org.spotube.spotube.core.ui.component.RivoTopBarSearchBridge
 import org.spotube.spotube.core.db.Database
 import org.spotube.spotube.core.di.injectLogger
 import org.koin.core.component.KoinComponent
@@ -85,7 +88,8 @@ class SearchScreenViewModel(
     private val repository: SearchRepository,
     private val savedTracksRepository: SavedTracksRepository,
     private val libraryRepository: LibraryRepository,
-    private val database: Database) : ViewModel(), KoinComponent {
+    private val database: Database,
+    private val rivoConnectService: RivoConnectService) : ViewModel(), KoinComponent {
     companion object {
         private val RECENT_SEARCHES_KEY = stringPreferencesKey("recent_searches")
         private val SEARCH_TYPES_ORDER = listOf(
@@ -123,6 +127,13 @@ class SearchScreenViewModel(
 
         loadSupportedSearchTypes()
         viewModelScope.launch { loadCurrentUser() }
+        viewModelScope.launch {
+            RivoTopBarSearchBridge.query.collect { topQuery ->
+                if (topQuery != _state.value.query) {
+                    onQueryChange(topQuery)
+                }
+            }
+        }
     }
 
     private suspend fun loadCurrentUser() {
@@ -144,6 +155,7 @@ class SearchScreenViewModel(
     }
 
     fun applyRecentSearch(query: String) {
+        RivoTopBarSearchBridge.setQuery(query)
         _state.value = _state.value.copy(query = query)
         queryJob?.cancel()
         viewModelScope.launch {
@@ -153,6 +165,7 @@ class SearchScreenViewModel(
     }
 
     fun clearQuery() {
+        RivoTopBarSearchBridge.setQuery("")
         queryJob?.cancel()
         _state.value = _state.value.copy(
             query = "",
@@ -540,41 +553,39 @@ class SearchScreenViewModel(
     }
 
     private suspend fun loadUsers(reset: Boolean) {
-        val currentState = _state.value.users
+        if (!reset) return
         val query = _state.value.query.trim()
-        val pagination = if (reset) null else currentState.nextPagination ?: return
-
-        _state.value = _state.value.copy(
-            users = if (reset) {
-                SearchPagedState(isLoading = true)
-            } else {
-                currentState.copy(isLoading = true, error = null)
-            }
-        )
+        _state.value = _state.value.copy(users = SearchPagedState(isLoading = true))
 
         runCatching {
-            repository.searchUsers(query, pagination)
-        }.onSuccess { page ->
-            val mergedItems = if (reset) {
-                page.items.map { it.data }
-            } else {
-                _state.value.users.items + page.items.map { it.data }
+            rivoConnectService.searchUsers(query)
+        }.onSuccess { rivoUsers ->
+            val mapped = rivoUsers.map { u ->
+                MetadataUser(
+                    id = u.resolvedId,
+                    name = u.name.ifBlank { "Rivo Listener" },
+                    thumbnails = u.resolvedAvatar.takeIf { it.isNotBlank() }
+                        ?.let { listOf(Thumbnail(url = it, width = 0, height = 0)) }
+                        ?: emptyList(),
+                    externalUri = null,
+                )
             }
-
             _state.value = _state.value.copy(
                 users = SearchPagedState(
-                    items = mergedItems,
-                    nextPagination = page.nextPagination,
-                    hasNextPage = page.nextPagination != null,
+                    items = mapped,
+                    nextPagination = null,
+                    hasNextPage = false,
                     isLoading = false,
-                    error = null)
+                    error = null,
+                )
             )
         }.onFailure { throwable ->
             _state.value = _state.value.copy(
                 users = _state.value.users.copy(
                     isLoading = false,
                     hasNextPage = false,
-                    error = throwable.message ?: getString(Res.string.search_error_users))
+                    error = throwable.message ?: getString(Res.string.search_error_users)
+                )
             )
         }
     }

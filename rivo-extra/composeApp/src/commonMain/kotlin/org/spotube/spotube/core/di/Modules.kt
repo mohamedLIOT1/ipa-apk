@@ -287,7 +287,8 @@ val sharedModules = module {
             blacklistRepository = get(),
             shareService = get(),
             downloadManager = get(),
-            remotePlaybackController = get())
+            remotePlaybackController = get(),
+            rivoConnectService = get())
     }
 
     // Blacklist
@@ -367,7 +368,7 @@ val sharedModules = module {
 
     single { DiscordRpcService(get(), get()) } withOptions { createdAtStart() }
     single { RivoCatalogService(get(), get()) }
-    single { RivoConnectService(get(), get(), get()) } withOptions { createdAtStart() }
+    single { RivoConnectService(get(), get(), get(), get()) } withOptions { createdAtStart() }
     viewModelOf(::RivoConnectViewModel)
     single { org.spotube.spotube.core.audioplayer.equalizer.EqualizerService(get(), get(), get()) } withOptions { createdAtStart() }
     single { org.spotube.spotube.core.audioplayer.output.AudioOutputService(get(), get()) } withOptions { createdAtStart() }

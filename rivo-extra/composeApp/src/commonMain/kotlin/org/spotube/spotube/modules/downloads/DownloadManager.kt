@@ -24,6 +24,8 @@ import org.spotube.spotube.core.paths.Paths
 import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaLibraryCoordinator
 import org.spotube.spotube.modules.library.local_tracks.media.LocalTrackTags
 import org.spotube.spotube.modules.library.local_tracks.media.saveDownloadedTrackTags
+import org.spotube.spotube.modules.plugin.PluginManager
+import uniffi.compose_app.writeAudioLyrics
 import io.github.vinceglb.filekit.PlatformFile
 import org.spotube.spotube.core.server.StreamInfo
 import org.spotube.spotube.core.server.StreamRequest
@@ -116,7 +118,8 @@ class DownloadManager(
     private val paths: Paths,
     private val streamingUrlRepository: StreamingUrlRepository,
     private val httpClientFactory: HttpClientFactory,
-    private val localMediaLibraryCoordinator: LocalMediaLibraryCoordinator
+    private val localMediaLibraryCoordinator: LocalMediaLibraryCoordinator,
+    private val pluginManager: PluginManager
 ) {
     companion object {
         const val MAX_CONCURRENT_DOWNLOADS = 4
@@ -588,6 +591,68 @@ class DownloadManager(
         } catch (e: Exception) {
             logger.w(e) { "[Download ${item.id}] failed to write audio metadata for ${item.title}" }
         }
+
+        fetchAndEmbedLyrics(track, downloadDir, filename)
+    }
+
+    suspend fun fetchLyricsForDownload(id: String): Boolean {
+        val item = downloadsMap.value[id] ?: return false
+        val track = item.track ?: return false
+        val targetFolder = settingsRepository.userSettings.first().downloadLocation.ifBlank { paths.getUserDownloadsDirPath() }
+        if (targetFolder.startsWith("content:")) return false
+        val dir = targetFolder.toPath()
+        val matching = runCatching {
+            if (!fileSystem.exists(dir)) null
+            else fileSystem.list(dir).firstOrNull { p ->
+                p.name.startsWith(sanitizeFilename("${item.artists} - ${item.title}")) &&
+                    !p.name.endsWith(".lrc") && !p.name.endsWith(".json")
+            }
+        }.getOrNull() ?: return false
+        return fetchAndEmbedLyrics(track, dir, matching.name)
+    }
+
+    private suspend fun fetchAndEmbedLyrics(
+        track: MetadataTrack,
+        downloadDir: Path,
+        filename: String,
+    ): Boolean {
+        val plugin = pluginManager.selectedLyricsPlugin.value ?: return false
+        val lyrics = runCatching {
+            pluginManager.withScope {
+                plugin.use { lyricsAPI.getLyrics(track) }
+            }
+        }.getOrNull() ?: return false
+
+        val lrcText = buildString {
+            val synced = lyrics.syncedLyrics
+            if (!synced.isNullOrEmpty()) {
+                synced.forEach { line ->
+                    val ms = line.time.coerceAtLeast(0L)
+                    val mins = (ms / 60_000L).toString().padStart(2, '0')
+                    val secs = ((ms % 60_000L) / 1000L).toString().padStart(2, '0')
+                    val centis = ((ms % 1000L) / 10L).toString().padStart(2, '0')
+                    append("[$mins:$secs.$centis]${line.text}\n")
+                }
+            } else if (!lyrics.plainLyrics.isNullOrBlank()) {
+                append(lyrics.plainLyrics)
+            }
+        }.trim()
+
+        if (lrcText.isBlank()) return false
+
+        val audioPath = downloadDir / filename.toPath()
+        var saved = false
+        if (fileSystem.exists(audioPath)) {
+            runCatching { writeAudioLyrics(audioPath.toString(), lrcText) }
+                .onSuccess { saved = true }
+        }
+        val baseName = filename.substringBeforeLast('.')
+        val lrcPath = downloadDir / "$baseName.lrc".toPath()
+        runCatching {
+            fileSystem.write(lrcPath) { writeUtf8(lrcText) }
+            saved = true
+        }
+        return saved
     }
 
     private fun cleanupTempFiles(id: String) {

@@ -71,6 +71,7 @@ fun DownloadsScreen(
             viewModel::cancel,
             viewModel::retry,
             viewModel::remove,
+            viewModel::fetchLyrics,
             viewModel::clearCompleted,
             Modifier.weight(1f)
                 .then(if (headerInAppBar) Modifier.padding(horizontal = 12.dp) else Modifier),
@@ -133,6 +134,7 @@ internal fun DownloadsContent(
     onCancel: (String) -> Unit,
     onRetry: (String) -> Unit,
     onRemove: (String) -> Unit,
+    onFetchLyrics: (String) -> Unit,
     onClearCompleted: () -> Unit,
     modifier: Modifier = Modifier,
     showHeader: Boolean = true
@@ -169,7 +171,8 @@ internal fun DownloadsContent(
                         row,
                         { onCancel(row.id) },
                         { onRetry(row.id) },
-                        { onRemove(row.id) })
+                        { onRemove(row.id) },
+                        { onFetchLyrics(row.id) })
                 }
             }
         }
@@ -181,7 +184,8 @@ internal fun DownloadListRow(
     item: DownloadRowUiState,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onFetchLyrics: () -> Unit = {}
 ) {
     val colors = MillenniumTheme.colors
     Row(
@@ -237,6 +241,14 @@ internal fun DownloadListRow(
                 modifier = Modifier.fillMaxWidth(),
                 height = 6.dp
             )
+        }
+        if (item.status == DownloadStatus.Completed) {
+            MillenniumButton(
+                onClick = onFetchLyrics,
+                style = MillenniumButtonStyle.Secondary
+            ) {
+                Text("Lyrics", style = AppTheme.typography.labelSmall)
+            }
         }
         MillenniumIconButton(
             onClick = when (item.action) {

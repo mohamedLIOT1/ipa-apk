@@ -130,6 +130,46 @@ pub fn write_audio_metadata(
 }
 
 #[uniffi::export]
+pub fn write_audio_lyrics(file_path: String, lyrics: String) -> Result<(), AudioTagError> {
+    let path = Path::new(&file_path);
+    if !path.exists() {
+        return Err(AudioTagError::FileNotFound);
+    }
+    let tagged_file = Probe::open(path)
+        .map_err(|e| tag_format_error(e, false))?
+        .read()
+        .map_err(|e| tag_format_error(e, false))?;
+
+    let tag_type = tagged_file.primary_tag_type();
+    let mut tag = tagged_file.primary_tag().or_else(|| tagged_file.first_tag()).cloned()
+        .unwrap_or_else(|| Tag::new(tag_type));
+    if tag.tag_type() != tag_type {
+        tag.re_map(tag_type);
+    }
+
+    if lyrics.trim().is_empty() {
+        tag.remove_key(&ItemKey::Lyrics);
+    } else {
+        tag.insert_text(ItemKey::Lyrics, lyrics);
+    }
+    tag.save_to_path(path, WriteOptions::default())
+        .map_err(|e| tag_format_error(e, true))
+}
+
+#[uniffi::export]
+pub fn read_audio_lyrics(file_path: String) -> Option<String> {
+    let path = Path::new(&file_path);
+    if !path.exists() {
+        return None;
+    }
+    let tagged_file = Probe::open(path).ok()?.read().ok()?;
+    let tag = tagged_file.primary_tag().or_else(|| tagged_file.first_tag())?;
+    tag.get_string(&ItemKey::Lyrics)
+        .map(|s| s.to_string())
+        .filter(|s| !s.trim().is_empty())
+}
+
+#[uniffi::export]
 pub fn read_audio_metadata_from_descriptor(descriptor: i32, display_name: String) -> Result<AudioMetadata, AudioTagError> {
     #[cfg(unix)]
     {

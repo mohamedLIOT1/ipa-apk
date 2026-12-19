@@ -44,9 +44,12 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.navigation.NavigationCommands
+import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.rivo.RivoArtistDetailDto
 import org.spotube.spotube.core.rivo.RivoCatalogService
 import org.spotube.spotube.core.ui.theming.AppIcon
+import org.spotube.spotube.modules.plugin.PluginManager
+import org.spotube.spotube.modules.search.SearchRepository
 import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
 
 @Composable
@@ -55,6 +58,8 @@ fun RivoArtistScreen(
     navigationCommands: NavigationCommands,
     catalogService: RivoCatalogService = koinInject(),
     audioPlayer: AudioPlayerInterface = koinInject(),
+    pluginManager: PluginManager = koinInject(),
+    searchRepository: SearchRepository = koinInject(),
 ) {
     var artist by remember(artistName) { mutableStateOf<RivoArtistDetailDto?>(null) }
     var isLoading by remember(artistName) { mutableStateOf(true) }
@@ -64,6 +69,19 @@ fun RivoArtistScreen(
 
     LaunchedEffect(artistName) {
         isLoading = true
+        // Unify with the active metadata plugin's Artist page so there aren't 2 separate profiles
+        if (pluginManager.selectedMetadataPlugin.value != null) {
+            val matched = runCatching {
+                val results = searchRepository.searchArtists(artistName)?.items.orEmpty()
+                results.firstOrNull { it.name.equals(artistName.trim(), ignoreCase = true) }
+                    ?: results.firstOrNull()
+            }.getOrNull()
+            if (matched != null && matched.id.isNotBlank()) {
+                navigationCommands.pop()
+                navigationCommands.navigateTo(Routes.Artist(matched.id))
+                return@LaunchedEffect
+            }
+        }
         artist = catalogService.fetchArtistProfile(artistName)
         isLoading = false
     }

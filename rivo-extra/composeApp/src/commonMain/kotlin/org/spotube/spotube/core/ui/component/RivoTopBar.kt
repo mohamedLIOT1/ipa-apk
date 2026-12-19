@@ -64,7 +64,21 @@ import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.modules.settings.SettingsRepository
 import org.spotube.spotube.modules.settings.Theme
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+object RivoTopBarSearchBridge {
+    private val _query = MutableStateFlow("")
+    val query = _query.asStateFlow()
+
+    fun setQuery(value: String) {
+        _query.value = value
+    }
+}
 
 private val RivoTeal = Color(0xFF17A398)
 private val RivoAmber = Color(0xFFF59E0B)
@@ -81,6 +95,8 @@ fun RivoTopBar(
     val statusInsets = WindowInsets.statusBars.asPaddingValues()
     val settings by settingsRepository.userSettings.collectAsStateWithLifecycle(initialValue = null)
     val profile by rivoConnectService.profile.collectAsStateWithLifecycle()
+    val conversations by rivoConnectService.conversations.collectAsStateWithLifecycle()
+    val totalUnread = remember(conversations) { conversations.sumOf { it.unreadCount } }
     val scope = rememberCoroutineScope()
     var menuOpen by remember { mutableStateOf(false) }
     val density = LocalDensity.current
@@ -120,7 +136,8 @@ fun RivoTopBar(
                 )
             }
 
-            // Center: Search Bar
+            // Center: Live Search Bar (only navigates to Search when user actually types!)
+            val topBarQuery by RivoTopBarSearchBridge.query.collectAsStateWithLifecycle()
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -128,7 +145,6 @@ fun RivoTopBar(
                     .clip(RoundedCornerShape(10.dp))
                     .background(fieldBg)
                     .border(1.dp, fieldBorder, RoundedCornerShape(10.dp))
-                    .clickable { navigationCommands.navigateTo(Routes.Search) }
                     .padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -139,31 +155,84 @@ fun RivoTopBar(
                     tint = Color(0xFF6B7F7A),
                     modifier = Modifier.size(14.dp),
                 )
-                Text(
-                    text = "Search songs, artists...",
-                    fontSize = 12.sp,
-                    color = Color(0xFF6B7F7A),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                    if (topBarQuery.isEmpty()) {
+                        Text(
+                            text = "Search songs, artists...",
+                            fontSize = 12.sp,
+                            color = Color(0xFF6B7F7A),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    BasicTextField(
+                        value = topBarQuery,
+                        onValueChange = { next ->
+                            val wasEmpty = topBarQuery.isEmpty()
+                            RivoTopBarSearchBridge.setQuery(next)
+                            if (wasEmpty && next.isNotEmpty()) {
+                                navigationCommands.navigateTo(Routes.Search)
+                            }
+                        },
+                        singleLine = true,
+                        textStyle = TextStyle(
+                            color = if (isDark) Color.White else RivoInk,
+                            fontSize = 12.sp,
+                        ),
+                        cursorBrush = SolidColor(RivoTeal),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                if (topBarQuery.isNotEmpty()) {
+                    AppIcon(
+                        imageVector = FeatherIcons.X,
+                        contentDescription = "Clear search",
+                        tint = Color(0xFF6B7F7A),
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clickable { RivoTopBarSearchBridge.setQuery("") },
+                    )
+                }
             }
 
-            // Right: Direct Messages Chat icon
+            // Right: Direct Messages Chat icon with Unread Badge
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(fieldBg)
-                    .border(1.dp, fieldBorder, RoundedCornerShape(9.dp))
-                    .clickable { navigationCommands.navigateTo(Routes.RivoChat) },
-                contentAlignment = Alignment.Center,
+                    .size(34.dp),
             ) {
-                AppIcon(
-                    imageVector = FeatherIcons.MessageSquare,
-                    contentDescription = "Direct Messages",
-                    tint = RivoTeal,
-                    modifier = Modifier.size(16.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(fieldBg)
+                        .border(1.dp, fieldBorder, RoundedCornerShape(9.dp))
+                        .clickable { navigationCommands.navigateTo(Routes.RivoChat) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppIcon(
+                        imageVector = FeatherIcons.MessageSquare,
+                        contentDescription = "Direct Messages",
+                        tint = RivoTeal,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                if (totalUnread > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .clip(CircleShape)
+                            .background(Color(0xFFEF4444))
+                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = if (totalUnread > 9) "9+" else totalUnread.toString(),
+                            color = Color.White,
+                            fontSize = 8.5.sp,
+                            fontWeight = FontWeight.Black,
+                        )
+                    }
+                }
             }
 
             // Right: 3-lines Menu Icon
@@ -198,7 +267,8 @@ fun RivoTopBar(
                     .clickable { navigationCommands.navigateTo(Routes.RivoProfile) },
                 contentAlignment = Alignment.Center,
             ) {
-                val avatarUrl = profile?.resolvedAvatar.orEmpty()
+                val avatarUrl = profile?.resolvedAvatar?.ifBlank { settings?.rivoUserAvatar.orEmpty() }
+                    ?: settings?.rivoUserAvatar.orEmpty()
                 if (avatarUrl.isNotBlank()) {
                     AsyncImage(
                         model = avatarUrl,

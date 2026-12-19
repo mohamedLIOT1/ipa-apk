@@ -32,13 +32,11 @@ import com.composeunstyled.Text
 import org.koin.compose.koinInject
 import org.spotube.spotube.core.navigation.NavigationCommands
 import org.spotube.spotube.core.navigation.Routes
-import org.spotube.spotube.core.ui.theming.AppTheme
 import org.spotube.spotube.modules.settings.SettingsRepository
 import org.spotube.spotube.modules.settings.Theme
 
 private val RivoTeal = Color(0xFF17A398)
 private val RivoAmber = Color(0xFFF59E0B)
-private val RivoCrimson = Color(0xFFDC2626)
 private val RivoInk = Color(0xFF0B1110)
 
 @Composable
@@ -56,187 +54,70 @@ fun RivoHomeHeroBanner(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 14.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(if (isDark) Color(0xFF0C2A25) else Color(0xFFE6F4F2))
-            .border(2.dp, if (isDark) RivoInk else Color(0xFF9ACFC8), RoundedCornerShape(18.dp))
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .border(1.5.dp, if (isDark) Color(0xFF1D463E) else Color(0xFF9ACFC8), RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // White Top Pill Badge matching Rivo frame_001
         Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(Color.White)
-                .border(1.5.dp, RivoInk, RoundedCornerShape(999.dp))
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(RivoTeal)
-            )
-            Text(
-                text = "RIVO EXTRA FLOW",
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Black,
-                color = RivoInk,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(RivoTeal)
+                )
+                Text(
+                    text = "RIVO EXTRA",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.8.sp,
+                    color = RivoTeal,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color.White)
+                        .border(1.dp, RivoInk, RoundedCornerShape(8.dp))
+                        .clickable { navigationCommands.navigateTo(Routes.Search) }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text("Search", fontSize = 10.5.sp, fontWeight = FontWeight.Black, color = RivoInk)
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(RivoAmber)
+                        .border(1.dp, RivoInk, RoundedCornerShape(8.dp))
+                        .clickable { showAddTrack = true }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text("+ Track", fontSize = 10.5.sp, fontWeight = FontWeight.Black, color = RivoInk)
+                }
+            }
         }
 
-        // Greeting Heading
         Text(
             text = buildAnnotatedString {
-                append("Good afternoon, ")
+                append("Welcome back, ")
                 withStyle(SpanStyle(color = RivoTeal)) {
                     append(firstName)
                 }
             },
-            fontSize = 23.sp,
+            fontSize = 18.sp,
             fontWeight = FontWeight.Black,
             color = if (isDark) Color.White else RivoInk,
         )
-
-        Text(
-            text = "Stream Egyptian rap, indie hits, retro cassettes, and personalized mixes. Crystal-clear audio, zero ads.",
-            style = AppTheme.typography.bodySmall,
-            color = if (isDark) Color(0xFFA7C4BE) else Color(0xFF335C55),
-        )
-
-        // White CTA + Amber "+ Add Track" Button matching frame_001
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .weight(1.2f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White)
-                    .border(2.dp, RivoInk, RoundedCornerShape(10.dp))
-                    .clickable { navigationCommands.navigateTo(Routes.Search) }
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "▶  SEARCH MUSIC",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Black,
-                    color = RivoInk,
-                )
-            }
-
-            Box(
-                modifier = Modifier
-                    .weight(0.9f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(RivoAmber)
-                    .border(2.dp, RivoInk, RoundedCornerShape(10.dp))
-                    .clickable { showAddTrack = true }
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "+ Add Track",
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Black,
-                    color = RivoInk,
-                )
-            }
-        }
-
-        // White RIVO SOUND LAB / RIVO CASSETTE Card matching frame_001
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFFFDFBF7))
-                .border(2.dp, RivoInk, RoundedCornerShape(14.dp))
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "RIVO SOUND LAB",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Black,
-                    color = RivoInk,
-                )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(RivoCrimson)
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = "HI-FI",
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Black,
-                        color = Color.White,
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(54.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(RivoTeal)
-                        .border(2.dp, RivoInk, RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .border(2.dp, RivoInk, CircleShape)
-                    )
-                }
-
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = "RIVO CASSETTE",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Black,
-                        color = RivoInk,
-                    )
-                    Text(
-                        text = "CHATS • DISCORD • QURAN",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = RivoTeal,
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(RivoInk)
-                            .clickable { navigationCommands.navigateTo(Routes.RivoConnect) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = "▶  CHATS & DISCORD",
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Black,
-                            color = Color.White,
-                        )
-                    }
-                }
-            }
-        }
     }
 
     if (showAddTrack) {

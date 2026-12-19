@@ -223,8 +223,12 @@ class RivoConnectViewModel(
         viewModelScope.launch { service.generateDiscordLinkCode() }
     }
 
+    val hasMoreMessages: StateFlow<Boolean> = service.hasMoreMessages
+    val isLoadingOlderMessages: StateFlow<Boolean> = service.isLoadingOlderMessages
+
     fun openChat(user: RivoUserDto) {
         activeChatUser.value = user
+        service.clearActiveMessages()
         chatPollJob?.cancel()
         chatPollJob = viewModelScope.launch {
             while (isActive) {
@@ -232,6 +236,11 @@ class RivoConnectViewModel(
                 delay(5000)
             }
         }
+    }
+
+    fun loadOlderMessages() {
+        val target = activeChatUser.value ?: return
+        viewModelScope.launch { service.loadOlderMessages(target.resolvedId) }
     }
 
     fun closeChat() {
@@ -247,6 +256,10 @@ class RivoConnectViewModel(
     fun sendJamInvite(roomCode: String) {
         val target = activeChatUser.value ?: return
         viewModelScope.launch { service.sendJamInvite(target.resolvedId, roomCode) }
+    }
+
+    fun reactToMessage(messageId: String, emoji: String) {
+        viewModelScope.launch { service.reactToMessage(messageId, emoji) }
     }
 
     override fun onCleared() {

@@ -27,6 +27,12 @@ import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.takeFrom
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.koin.core.component.KoinComponent
 import org.spotube.spotube.core.network.github.GitHubClient
 import org.spotube.spotube.core.network.github.GitHubRateLimitedException
@@ -83,11 +89,46 @@ class RealHttpClientAPI : HttpClientAPI, KoinComponent {
             body?.let { setBody(it) }
         }
 
+        val rawBody = res.bodyAsText()
+        val sanitizedBody = sanitizeSpotifyArtistResponse(url, rawBody)
+
         return HttpResponse(
             statusCode = res.status.value,
             headers = res.headers.entries().associate { it.key to it.value.joinToString(",") },
-            body = res.bodyAsText()
+            body = sanitizedBody
         )
+    }
+
+    /**
+     * Some Spotify GraphQL artist responses return `profile.biography.text = null`, which crashes
+     * Zipline metadata plugins that decode `biography.text` as a non-nullable String.
+     */
+    private fun sanitizeSpotifyArtistResponse(url: String, rawBody: String): String {
+        if (!url.contains("spotify.com", ignoreCase = true) ||
+            !rawBody.contains("\"biography\"") ||
+            !rawBody.contains("null")
+        ) {
+            return rawBody
+        }
+        return runCatching {
+            val root = Json.parseToJsonElement(rawBody)
+            val fixed = coerceNullBiographyText(root)
+            Json.encodeToString(JsonElement.serializer(), fixed)
+        }.getOrDefault(rawBody)
+    }
+
+    private fun coerceNullBiographyText(element: JsonElement): JsonElement = when (element) {
+        is JsonObject -> JsonObject(
+            element.mapValues { (key, value) ->
+                if (key == "biography" && value is JsonObject && value["text"] is JsonNull) {
+                    JsonObject(value + ("text" to JsonPrimitive("")))
+                } else {
+                    coerceNullBiographyText(value)
+                }
+            }
+        )
+        is JsonArray -> JsonArray(element.map(::coerceNullBiographyText))
+        else -> element
     }
 
     /**

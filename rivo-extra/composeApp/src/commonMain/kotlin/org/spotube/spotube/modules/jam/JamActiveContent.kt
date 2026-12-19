@@ -31,11 +31,13 @@ import compose.icons.FeatherIcons
 import compose.icons.feathericons.Check
 import compose.icons.feathericons.Copy
 import compose.icons.feathericons.Lock
+import compose.icons.feathericons.MessageSquare
 import compose.icons.feathericons.Music
 import compose.icons.feathericons.Pause
 import compose.icons.feathericons.Play
 import compose.icons.feathericons.Plus
 import compose.icons.feathericons.RefreshCw
+import compose.icons.feathericons.Share2
 import compose.icons.feathericons.SkipBack
 import compose.icons.feathericons.SkipForward
 import compose.icons.feathericons.Unlock
@@ -57,6 +59,7 @@ internal fun JamActiveSessionContent(
     durationSeconds: Long,
     queueCount: Int,
     onCopyCode: () -> Unit,
+    onInviteInChat: () -> Unit,
     onSyncAudio: () -> Unit,
     onTogglePlay: () -> Unit,
     onSkipPrev: () -> Unit,
@@ -151,6 +154,31 @@ internal fun JamActiveSessionContent(
                     fontWeight = FontWeight.Black,
                 )
             }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp)
+                .height(38.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color(0xFF162220))
+                .border(1.dp, JamTeal.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                .clickable(onClick = onInviteInChat),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIcon(
+                imageVector = FeatherIcons.MessageSquare,
+                contentDescription = "Invite in Chat",
+                tint = JamTeal,
+                modifier = Modifier.size(13.dp),
+            )
+            Text(
+                text = "  INVITE FRIEND IN CHAT",
+                color = JamTeal,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Black,
+            )
         }
     }
 

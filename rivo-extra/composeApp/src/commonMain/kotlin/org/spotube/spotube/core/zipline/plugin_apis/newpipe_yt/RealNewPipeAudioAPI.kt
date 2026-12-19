@@ -165,29 +165,23 @@ class RealNewPipeAudioAPI : AudioAPI, KoinComponent {
                 "album='${track.album?.title}' durationMs=${track.durationMs} trackIsrc=${track.isrcCode} " +
                 "externalUri=${track.externalUri}"
         }
-        val rawIsrc = track.isrcCode ?: isrcProvider.auto(track)
-        val isrcCode = rawIsrc
+        val isrcCode = track.isrcCode
             ?.trim()?.uppercase()?.replace("-", "")
             ?.takeIf { isrcRegex.matches(it) }
-        logger.i {
-            "[Search] isrc raw=$rawIsrc (from ${if (track.isrcCode != null) "track" else "providers"}) " +
-                "validated=$isrcCode"
-        }
 
         val artistText = track.artists.joinToString(" ") { it.name }.trim()
         val firstArtist = track.artists.firstOrNull()?.name?.trim().orEmpty()
         val plainTitle = track.title.replace(Regex("[(\\[].*?[)\\]]"), " ").replace(Regex("\\s+"), " ").trim()
 
-        // Ordered from most to least trusted. The ISRC is only a hint: a text search for it on
-        // YouTube Music often returns unrelated songs, so every step is scored against the track
-        // and the next step runs until one result clears [confidentMatch].
+        // Search title+artist on YouTube Music first for fast, accurate matching;
+        // only fall back to ISRC or general video search if needed.
         val plan = buildList {
-            if (isrcCode != null) add("isrc" to (isrcCode to SearchKind.SONGS))
             add("songs: title+artist" to ("${track.title} $artistText".trim() to SearchKind.SONGS))
             if (plainTitle.isNotEmpty() && firstArtist.isNotEmpty() && plainTitle != track.title) {
                 add("songs: plain title+first artist" to ("$plainTitle $firstArtist" to SearchKind.SONGS))
             }
             add("videos: title+artist" to ("${track.title} $artistText".trim() to SearchKind.VIDEOS))
+            if (isrcCode != null) add("isrc" to (isrcCode to SearchKind.SONGS))
             add("songs: title only" to (plainTitle.ifEmpty { track.title } to SearchKind.SONGS))
         }
 

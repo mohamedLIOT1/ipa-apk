@@ -167,7 +167,7 @@ import spotube.composeapp.generated.resources.search_warm_records
 import spotube.composeapp.generated.resources.search_warm_speakers
 import spotube.composeapp.generated.resources.search_warm_vinyl
 
-private val GridMinCellSize = 180.dp
+private val GridMinCellSize = 108.dp
 
 @Composable
 fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
@@ -336,19 +336,6 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
     ) {
         if (!isExpanded) {
             RivoTopBar(navigationCommands = navigationCommands)
-            SearchBar(
-                query = state.query,
-                onQueryChange = viewModel::onQueryChange,
-                recentSearchSuggestions = state.recentSearchSuggestions,
-                onRecentSearchClick = { search ->
-                    viewModel.applyRecentSearch(search)
-                    focusManager.clearFocus()
-                },
-                onClearAllRecentSearches = {
-                    viewModel.clearAllRecentSearches()
-                    focusManager.clearFocus()
-                },
-            )
         } else {
             ApplicationMainBar(backButton = false)
         }

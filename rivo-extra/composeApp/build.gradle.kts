@@ -47,7 +47,7 @@ plugins {
 }
 
 val bundleId = "com.rivo.extra"
-val version = "6.4.0"
+val version = "6.5.0"
 // Set to N to release <version>-beta.N (same app id, icons and name as stable); null for a plain stable release.
 // Installer metadata (packageVersion) must stay numeric, so it keeps using plain `version`.
 val betaNumber: Int? = null

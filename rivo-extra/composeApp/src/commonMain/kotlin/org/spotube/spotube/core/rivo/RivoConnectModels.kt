@@ -77,6 +77,7 @@ data class RivoUserDto(
     val playlistsCount: Int = 0,
     val likedSongsCount: Int = 0,
     val likedTrackIds: List<String> = emptyList(),
+    val followedArtists: List<String> = emptyList(),
     val playlists: List<RivoPlaylistDto> = emptyList(),
     val totalListeningSeconds: Long = 0L,
     val weeklyListeningSeconds: Long = 0L,
@@ -113,9 +114,29 @@ data class RivoToggleVisibilityResponse(
 )
 
 @Serializable
+data class RivoFollowArtistRequest(
+    val artistName: String,
+)
+
+@Serializable
+data class RivoFollowArtistResponse(
+    val success: Boolean = false,
+    val isFollowing: Boolean = false,
+    val followedArtists: List<String> = emptyList(),
+    val followingCount: Int = 0,
+    val error: String? = null,
+)
+
+@Serializable
 data class RivoFriendsResponse(
     val success: Boolean = false,
     val friends: List<RivoUserDto> = emptyList(),
+)
+
+@Serializable
+data class RivoUserSearchResponse(
+    val success: Boolean = false,
+    val users: List<RivoUserDto> = emptyList(),
 )
 
 @Serializable
@@ -169,6 +190,19 @@ data class RivoListeningRequest(
 )
 
 @Serializable
+data class RivoChatReactionDto(
+    val emoji: String = "",
+    val userId: String = "",
+)
+
+@Serializable
+data class RivoJamInvitePayload(
+    val roomCode: String = "",
+    val hostName: String = "",
+    val hostAvatar: String = "",
+)
+
+@Serializable
 data class RivoChatMessageDto(
     @SerialName("_id") val id: String = "",
     val sender: String = "",
@@ -176,6 +210,20 @@ data class RivoChatMessageDto(
     val text: String = "",
     val read: Boolean = false,
     val createdAt: String = "",
+    val reactions: List<RivoChatReactionDto> = emptyList(),
+    val jamInvite: RivoJamInvitePayload? = null,
+)
+
+@Serializable
+data class RivoReactRequest(
+    val messageId: String,
+    val emoji: String,
+)
+
+@Serializable
+data class RivoReactResponse(
+    val success: Boolean = false,
+    val reactions: List<RivoChatReactionDto> = emptyList(),
 )
 
 @Serializable
@@ -193,12 +241,14 @@ data class RivoConversationsResponse(
 @Serializable
 data class RivoMessagesResponse(
     val messages: List<RivoChatMessageDto> = emptyList(),
+    val hasMore: Boolean = false,
 )
 
 @Serializable
 data class RivoSendMessageRequest(
     val recipientId: String,
     val text: String,
+    val jamInvite: RivoJamInvitePayload? = null,
 )
 
 @Serializable
@@ -258,4 +308,14 @@ data class RivoLeaderboardResponse(
     val leaderboard: List<RivoLeaderboardEntryDto> = emptyList(),
     val weeklyLeaderboard: List<RivoLeaderboardEntryDto> = emptyList(),
     val allTimeLeaderboard: List<RivoLeaderboardEntryDto> = emptyList(),
+)
+
+@Serializable
+data class RivoConnectCache(
+    val userId: String = "",
+    val profile: RivoUserDto? = null,
+    val conversations: List<RivoConversationDto> = emptyList(),
+    val friends: List<RivoUserDto> = emptyList(),
+    val followingList: List<RivoUserDto> = emptyList(),
+    val leaderboard: RivoLeaderboardResponse = RivoLeaderboardResponse(),
 )

@@ -81,7 +81,7 @@ fun JamScreen(
     val scope = rememberCoroutineScope()
     val shellBottomInset = LocalAppShellBottomInset.current
     val statusInsets = WindowInsets.statusBars.asPaddingValues()
-    var hostLocked by remember { mutableStateOf(false) }
+    val hostLocked by viewModel.hostOnlyControl.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier
@@ -220,7 +220,7 @@ fun JamScreen(
                     JamActiveSessionContent(
                         state = state,
                         hostLocked = hostLocked,
-                        onToggleHostLock = { hostLocked = !hostLocked },
+                        onToggleHostLock = viewModel::toggleHostOnlyControl,
                         currentTrack = currentTrack,
                         isPlaying = playerState == PlayerState.PLAYING,
                         positionSeconds = position.inWholeSeconds,
@@ -230,7 +230,11 @@ fun JamScreen(
                             clipboard.setText(AnnotatedString(state.roomCode.orEmpty()))
                             viewModel.onCodeCopied()
                         },
+                        onInviteInChat = {
+                            navigationCommands.navigateTo(Routes.RivoChat)
+                        },
                         onSyncAudio = {
+                            viewModel.requestSync()
                             scope.launch {
                                 if (playerState != PlayerState.PLAYING) {
                                     audioPlayer.play()

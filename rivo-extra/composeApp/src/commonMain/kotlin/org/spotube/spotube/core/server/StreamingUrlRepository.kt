@@ -28,8 +28,16 @@ import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.modules.plugin.AudioPluginSource
 import org.spotube.spotube.modules.settings.UserSettingsSource
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
@@ -99,10 +107,38 @@ class StreamingUrlRepository(
     private val rivoJson = Json { ignoreUnknownKeys = true; isLenient = true }
 
     private val logger by injectLogger<StreamingUrlRepository>()
+    private val prefetchScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var prefetchJob: Job? = null
     private val streamUrlCacheMutex = Mutex()
     private val streamUrlCache = mutableMapOf<String, CachedStreamUrl>()
     private val alternativesCacheMutex = Mutex()
     private val alternativesCache = mutableMapOf<String, CachedAlternatives>()
+
+    init {
+        observeAndPrefetchNextTrack()
+    }
+
+    private fun observeAndPrefetchNextTrack() {
+        prefetchScope.launch {
+            audioPlayerQueue.currentQueueEntryFlow
+                .distinctUntilChanged { a, b ->
+                    (a as? QueueEntry.StreamingTrack)?.track?.id == (b as? QueueEntry.StreamingTrack)?.track?.id
+                }
+                .collect { current ->
+                    prefetchJob?.cancel()
+                    val currentId = (current as? QueueEntry.StreamingTrack)?.track?.id ?: return@collect
+                    prefetchJob = prefetchScope.launch {
+                        delay(1500L)
+                        val queue = audioPlayerQueue.queueFlow.value
+                        val idx = queue.indexOfFirst { it is QueueEntry.StreamingTrack && it.track.id == currentId }
+                        val next = if (idx >= 0) queue.getOrNull(idx + 1) as? QueueEntry.StreamingTrack else null
+                        if (next != null) {
+                            runCatching { resolveStreamInfo(next.track) }
+                        }
+                    }
+                }
+        }
+    }
 
     suspend fun resolveStreamInfo(
         trackId: String,

@@ -25,6 +25,10 @@ import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.modules.plugin.PluginManager
 import kotlinx.coroutines.flow.MutableStateFlow
+import okio.FileSystem
+import okio.Path.Companion.toPath
+import okio.SYSTEM
+import uniffi.compose_app.readAudioLyrics
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -80,10 +84,11 @@ class LyricsViewModel(
     fun loadLyrics(forceReload: Boolean = false) {
         viewModelScope.launch {
             val entry = audioPlayerQueue.currentQueueEntryFlow.value ?: return@launch
-            val track = when (entry) {
-                is QueueEntry.StreamingTrack -> entry.track
-                is QueueEntry.LocalTrack -> return@launch
+            if (entry is QueueEntry.LocalTrack) {
+                loadOfflineLyrics(entry, forceReload)
+                return@launch
             }
+            val track = (entry as? QueueEntry.StreamingTrack)?.track ?: return@launch
 
             if (!forceReload && currentTrackId == track.id && _uiState.value.syncedLyrics != null) {
                 return@launch
@@ -112,12 +117,61 @@ class LyricsViewModel(
         }
     }
 
+    private fun loadOfflineLyrics(entry: QueueEntry.LocalTrack, forceReload: Boolean) {
+        if (!forceReload && currentTrackId == entry.url &&
+            (_uiState.value.syncedLyrics != null || _uiState.value.plainLyrics != null)
+        ) {
+            return
+        }
+        currentTrackId = entry.url
+        val embedded = runCatching { readAudioLyrics(entry.url) }.getOrNull()
+        val lrcFileText = if (embedded.isNullOrBlank() && !entry.url.startsWith("content:")) {
+            val base = entry.url.substringBeforeLast('.')
+            val lrcPath = "$base.lrc".toPath()
+            runCatching {
+                if (FileSystem.SYSTEM.exists(lrcPath)) FileSystem.SYSTEM.read(lrcPath) { readUtf8() } else null
+            }.getOrNull()
+        } else null
+
+        val raw = embedded ?: lrcFileText
+        if (raw.isNullOrBlank()) {
+            _uiState.update { it.copy(syncedLyrics = null, plainLyrics = null, isLoading = false) }
+            return
+        }
+        val synced = parseLrcLines(raw)
+        _uiState.update {
+            it.copy(
+                syncedLyrics = synced.takeIf { lines -> lines.isNotEmpty() },
+                plainLyrics = if (synced.isEmpty()) raw else synced.joinToString("\n") { l -> l.text },
+                isLoading = false,
+                error = null,
+            )
+        }
+    }
+
+    private fun parseLrcLines(raw: String): List<LyricsLine> {
+        val regex = Regex("""^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?]\s*(.*)$""")
+        return raw.lines().mapNotNull { line ->
+            val match = regex.matchEntire(line.trim()) ?: return@mapNotNull null
+            val min = match.groupValues[1].toLongOrNull() ?: 0L
+            val sec = match.groupValues[2].toLongOrNull() ?: 0L
+            val fracStr = match.groupValues[3]
+            val msPart = when (fracStr.length) {
+                1 -> (fracStr.toLongOrNull() ?: 0L) * 100L
+                2 -> (fracStr.toLongOrNull() ?: 0L) * 10L
+                3 -> fracStr.toLongOrNull() ?: 0L
+                else -> 0L
+            }
+            LyricsLine(time = min * 60_000L + sec * 1000L + msPart, text = match.groupValues[4])
+        }
+    }
+
     init {
         viewModelScope.launch {
             audioPlayerQueue.currentQueueEntryFlow.collect { entry ->
                 val trackId = when (entry) {
                     is QueueEntry.StreamingTrack -> entry.track.id
-                    else -> null
+                    is QueueEntry.LocalTrack -> entry.url
                 }
                 if (entry is QueueEntry.StreamingTrack) {
                     val track = entry.track
@@ -129,8 +183,16 @@ class LyricsViewModel(
                                 ?.firstOrNull()?.url.orEmpty()
                         )
                     }
+                } else if (entry is QueueEntry.LocalTrack) {
+                    _uiState.update {
+                        it.copy(
+                            trackTitle = entry.name,
+                            trackArtists = entry.artists.joinToString(", "),
+                            coverUrl = ""
+                        )
+                    }
                 }
-                if (trackId != null && trackId != currentTrackId) {
+                if (trackId != currentTrackId) {
                     loadLyrics()
                 }
             }

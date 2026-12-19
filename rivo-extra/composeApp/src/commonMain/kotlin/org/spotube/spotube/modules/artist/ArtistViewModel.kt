@@ -30,6 +30,7 @@ import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.core.remote.CollectionPlaybackUiState
 import org.spotube.spotube.core.remote.RemoteCollectionType
 import org.spotube.spotube.core.remote.RemotePlaybackController
+import org.spotube.spotube.core.rivo.RivoConnectService
 import org.spotube.spotube.core.share.ShareService
 import org.spotube.spotube.core.ui.component.TrackOptionsAction
 import org.spotube.spotube.core.ui.component.TrackOptionsContext
@@ -79,7 +80,8 @@ class ArtistViewModel(
     private val blacklistRepository: BlacklistRepository,
     private val shareService: ShareService,
     private val downloadManager: DownloadManager,
-    private val remotePlaybackController: RemotePlaybackController) : ViewModel(), KoinComponent {
+    private val remotePlaybackController: RemotePlaybackController,
+    private val rivoConnectService: RivoConnectService) : ViewModel(), KoinComponent {
     private val logger by injectLogger<ArtistViewModel>()
 
     private val _state = MutableStateFlow<ArtistScreenState>(ArtistScreenState.Loading)
@@ -129,8 +131,20 @@ class ArtistViewModel(
         viewModelScope.launch {
             libraryRepository.savedArtistIdsFlow.collect {
                 val currentState = _state.value
-                if (currentState is ArtistScreenState.Loaded) {
+                if (currentState is ArtistScreenState.Loaded && !rivoConnectService.isRivoLoggedIn()) {
                     _state.value = currentState.copy(isArtistSaved = it.contains(artistId))
+                }
+            }
+        }
+        viewModelScope.launch {
+            combine(rivoConnectService.profile, rivoConnectService.followingList) { profile, following ->
+                profile to following
+            }.collect {
+                val currentState = _state.value
+                if (currentState is ArtistScreenState.Loaded && rivoConnectService.isRivoLoggedIn()) {
+                    _state.value = currentState.copy(
+                        isArtistSaved = rivoConnectService.isFollowingArtist(currentState.artist.name)
+                    )
                 }
             }
         }
@@ -160,15 +174,30 @@ class ArtistViewModel(
     }
 
     fun toggleSavedArtist() {
-        if ((_state.value as? ArtistScreenState.Loaded)?.isSaving == true) return
+        val currentLoaded = _state.value as? ArtistScreenState.Loaded ?: return
+        if (currentLoaded.isSaving) return
         setSaving(true)
         viewModelScope.launch {
             runCatching {
-                val isLiked = libraryRepository.isSavedArtists(listOf(artistId)).firstOrNull() ?: false
-                if (isLiked) {
-                    libraryRepository.removeSavedArtists(listOf(artistId))
+                if (rivoConnectService.isRivoLoggedIn()) {
+                    val nowFollowing = rivoConnectService.toggleFollowArtist(currentLoaded.artist.name)
+                    if (nowFollowing != null) {
+                        _state.update { state ->
+                            if (state is ArtistScreenState.Loaded) state.copy(isArtistSaved = nowFollowing) else state
+                        }
+                        // Best-effort sync to active metadata plugin for algorithm/library consistency
+                        runCatching {
+                            if (nowFollowing) libraryRepository.saveArtists(listOf(artistId))
+                            else libraryRepository.removeSavedArtists(listOf(artistId))
+                        }
+                    }
                 } else {
-                    libraryRepository.saveArtists(listOf(artistId))
+                    val isLiked = libraryRepository.isSavedArtists(listOf(artistId)).firstOrNull() ?: false
+                    if (isLiked) {
+                        libraryRepository.removeSavedArtists(listOf(artistId))
+                    } else {
+                        libraryRepository.saveArtists(listOf(artistId))
+                    }
                 }
             }.onFailure { e ->
                 logger.e(e) { "Failed to toggle saved artist" }
@@ -392,9 +421,16 @@ class ArtistViewModel(
             }.onSuccess { overview ->
                 if (overview != null) {
                     savedTracksRepository.isSavedTracks(overview.top10Tracks.map { it.id })
+                    val isArtistSaved = if (rivoConnectService.isRivoLoggedIn()) {
+                        rivoConnectService.isFollowingArtist(overview.artist.name)
+                    } else {
+                        runCatching {
+                            libraryRepository.isSavedArtists(listOf(artistId)).firstOrNull()
+                        }.getOrNull() ?: libraryRepository.savedArtistIdsFlow.value.contains(artistId)
+                    }
                     _state.value = ArtistScreenState.Loaded(
                         artist = overview.artist,
-                        isArtistSaved = libraryRepository.savedArtistIdsFlow.value.contains(artistId),
+                        isArtistSaved = isArtistSaved,
                         topTracks = overview.top10Tracks,
                         albums = overview.albums.items,
                         albumsNextPagination = overview.albums.nextPagination,

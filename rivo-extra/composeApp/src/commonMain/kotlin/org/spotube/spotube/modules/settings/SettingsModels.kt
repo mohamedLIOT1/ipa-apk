@@ -129,6 +129,7 @@ data class UserSettings(
     val rivoAuthToken: String = "",
     val rivoUserName: String = "",
     val rivoUserId: String = "",
+    val rivoUserAvatar: String = "",
     val rivoDiscordSyncEnabled: Boolean = true)
 
 /** Resolves the selected download location, while preserving older custom-folder settings. */

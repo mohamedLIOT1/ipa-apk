@@ -57,6 +57,8 @@ fun RivoDirectMessagesScreen(
     jamRoomService: JamRoomService = koinInject(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val hasMoreMessages by viewModel.hasMoreMessages.collectAsStateWithLifecycle()
+    val isLoadingOlderMessages by viewModel.isLoadingOlderMessages.collectAsStateWithLifecycle()
     val activeJamCode by jamRoomService.roomCode.collectAsStateWithLifecycle()
     val bottomInset = LocalAppShellBottomInset.current
     val scope = rememberCoroutineScope()
@@ -74,16 +76,24 @@ fun RivoDirectMessagesScreen(
             targetUser = activeChat,
             myUserId = state.userId,
             messages = state.activeMessages,
+            hasMoreMessages = hasMoreMessages,
+            isLoadingOlderMessages = isLoadingOlderMessages,
             activeJamCode = activeJamCode,
             onBack = viewModel::closeChat,
             onClose = { navigationCommands.pop() },
             onSendMessage = viewModel::sendMessage,
+            onReactToMessage = viewModel::reactToMessage,
+            onLoadMore = viewModel::loadOlderMessages,
             onJamButtonClick = {
                 val code = activeJamCode
                 if (!code.isNullOrBlank()) {
                     viewModel.sendJamInvite(code)
                 } else {
-                    navigationCommands.navigateTo(Routes.Jam)
+                    scope.launch {
+                        jamRoomService.createRoom().onSuccess { newCode ->
+                            viewModel.sendJamInvite(newCode)
+                        }
+                    }
                 }
             },
             onJoinJamCode = { code ->

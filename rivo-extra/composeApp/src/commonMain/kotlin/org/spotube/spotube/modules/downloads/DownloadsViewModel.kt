@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 
 enum class DownloadRowAction { Cancel, Retry, Remove }
 
@@ -110,5 +111,11 @@ class DownloadsViewModel(
 
     fun clearCompleted() {
         downloadManager.clearCompleted()
+    }
+
+    fun fetchLyrics(id: String) {
+        viewModelScope.launch {
+            downloadManager.fetchLyricsForDownload(id)
+        }
     }
 }

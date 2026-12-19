@@ -42,6 +42,13 @@ import spotube.composeapp.generated.resources.*
 
 enum class JamSetupMode { Create, Join }
 
+private fun extractJamCodeFromInput(raw: String): String {
+    val trimmed = raw.trim()
+    val fromLink = Regex("(?:https?://[^/]+/jam/|rivo://jam/)([A-Za-z0-9_-]+)", RegexOption.IGNORE_CASE)
+        .find(trimmed)?.groupValues?.getOrNull(1)
+    return JamRoomCode.normalize(fromLink ?: trimmed)
+}
+
 data class JamParticipantUi(
     val id: String,
     val displayName: String,
@@ -122,7 +129,7 @@ class JamViewModel(
         val settings = values[5] as? org.spotube.spotube.modules.settings.UserSettings
         val localError = values[6] as String?
         val busy = values[8] as Boolean
-        val serverConfigured = !settings?.jamServerUrl.isNullOrBlank()
+        val serverConfigured = true
 
         JamUiState(
             isActive = role != null,
@@ -141,6 +148,7 @@ class JamViewModel(
             },
             roomCode = roomCode,
             serverHost = settings?.jamServerUrl.orEmpty()
+                .ifBlank { org.spotube.spotube.core.rivo.RIVO_ORIGIN }
                 .substringAfter("://").substringBefore('/'),
             serverConfigured = serverConfigured,
             error = localError ?: connectionError,
@@ -151,7 +159,7 @@ class JamViewModel(
             codeInput = codeInput,
             canCreate = serverConfigured,
             canJoin = serverConfigured &&
-                    JamRoomCode.isValid(JamRoomCode.normalize(values[10] as String)),
+                    JamRoomCode.isValid(extractJamCodeFromInput(values[10] as String)),
             isHost = role == JamRole.Host,
             supportsNativeShare = supportsNativeShare,
             customName = settings?.jamParticipantName.orEmpty(),
@@ -207,7 +215,7 @@ class JamViewModel(
 
     fun joinWithCode(input: String) {
         if (isBusy.value) return
-        val code = JamRoomCode.normalize(input)
+        val code = extractJamCodeFromInput(input)
         if (!JamRoomCode.isValid(code)) {
             viewModelScope.launch {
                 _localError.value = getString(Res.string.jam_error_invalid_code)
@@ -230,9 +238,10 @@ class JamViewModel(
 
     fun shareRoomCode() {
         val code = uiState.value.roomCode ?: return
+        val link = "https://rivo-m.duckdns.org/jam/$code"
         viewModelScope.launch {
             shareService.share(
-                getString(Res.string.jam_share_message, code),
+                "${getString(Res.string.jam_share_message, code)}\n$link",
                 getString(Res.string.jam_screen_title)
             )
         }
@@ -249,6 +258,16 @@ class JamViewModel(
                 isLeaving.value = false
             }
         }
+    }
+
+    val hostOnlyControl: StateFlow<Boolean> = jamRoomService.hostOnlyControl
+
+    fun toggleHostOnlyControl() {
+        jamRoomService.setControlMode(!jamRoomService.hostOnlyControl.value)
+    }
+
+    fun requestSync() {
+        jamRoomService.requestSync()
     }
 
     fun clearError() {
