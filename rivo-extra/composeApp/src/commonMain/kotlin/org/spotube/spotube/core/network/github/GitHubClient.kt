@@ -116,6 +116,7 @@ class GitHubClient(
     private val userAgent: String = "RivoExtra",
     private val clock: Clock = Clock.System,
 ) {
+    internal val rawHttpClient: HttpClient get() = httpClient
     private val logger = Logger.withTag("GitHubClient")
 
     private val memory = HashMap<String, GitHubCacheEntry>()

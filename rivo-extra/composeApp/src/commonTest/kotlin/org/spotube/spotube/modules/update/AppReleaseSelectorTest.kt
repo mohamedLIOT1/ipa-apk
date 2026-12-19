@@ -32,9 +32,25 @@ class AppReleaseSelectorTest {
     fun parsesFullSemVerTags() {
         assertEquals("6.0.0-beta.2+build.7", version(" V6.0.0-beta.2+build.7 ").toString())
         assertEquals("1.2.3", version("v1.2.3").toString())
+        assertEquals("6.4.0", version("rivo-extra-v6.4.0").toString())
+        assertEquals("6.4.0-beta.1", version("RIVO-EXTRA-6.4.0-beta.1").toString())
         assertNull(AppReleaseSelector.parseTag("nightly"))
         assertNull(AppReleaseSelector.parseTag("v6.0"))
         assertNull(AppReleaseSelector.parseTag("v01.0.0"))
+    }
+
+    @Test
+    fun ignoresReleasesWithoutRivoExtraAssets() {
+        val regularRivo = GitHubRelease(
+            tagName = "v9.9.9",
+            assets = listOf(GitHubReleaseAsset(name = "Rivo-v9.9.9.apk", browserDownloadUrl = "https://example.com/rivo.apk")),
+        )
+        val rivoExtra = GitHubRelease(
+            tagName = "rivo-extra-v6.4.0",
+            assets = listOf(GitHubReleaseAsset(name = "RivoExtra-android.apk", browserDownloadUrl = "https://example.com/extra.apk")),
+        )
+        val selected = AppReleaseSelector.select(version("6.3.0"), listOf(regularRivo, rivoExtra), ignoredTag = null)
+        assertEquals("rivo-extra-v6.4.0", selected?.tagName)
     }
 
     @Test

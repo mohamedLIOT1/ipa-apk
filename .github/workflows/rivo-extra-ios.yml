@@ -57,7 +57,7 @@ jobs:
           -derivedDataPath build/ios
           CODE_SIGNING_ALLOWED=NO
           CODE_SIGNING_REQUIRED=NO
-          CODE_SIGN_IDENTITY=""
+          CODE_SIGNING_IDENTITY=""
           DEVELOPMENT_TEAM=""
           build
 
@@ -67,6 +67,9 @@ jobs:
           mkdir -p Payload
           cp -R "$APP" Payload/
           zip -qry RivoExtra-ios.ipa Payload
+          NEW_VER=$(sed -n 's/^val version = "\([^"]*\)"/\1/p' composeApp/build.gradle.kts | head -n 1)
+          echo "NEW_VER=$NEW_VER" >> "$GITHUB_ENV"
+          echo "TAG=rivo-extra-v$NEW_VER" >> "$GITHUB_ENV"
 
       - name: Upload RivoExtra-ios.ipa
         uses: actions/upload-artifact@v4
@@ -74,10 +77,18 @@ jobs:
           name: rivo-extra-ios-ipa
           path: rivo-extra/RivoExtra-ios.ipa
 
-      - name: Publish direct IPA to Release
+      - name: Publish IPA to rivo-extra-latest
         uses: softprops/action-gh-release@v2
         with:
           tag_name: rivo-extra-latest
           name: Rivo Extra Latest (APK & IPA)
           files: rivo-extra/RivoExtra-ios.ipa
           make_latest: "true"
+
+      - name: Publish Versioned iOS Asset (${{ env.TAG }})
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: Rivo Extra ${{ env.TAG }}
+          files: rivo-extra/RivoExtra-ios.ipa
+          make_latest: "false"

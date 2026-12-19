@@ -35,7 +35,8 @@ import org.koin.core.component.KoinComponent
 data class AvailableAppUpdate(
     val tag: String,
     val releaseNotesMarkdown: String,
-    val downloadUrl: String = "${AppBuildInfo.REPOSITORY_URL}/releases/latest")
+    val downloadUrl: String = "${AppBuildInfo.REPOSITORY_URL}/releases/latest",
+    val patchUrl: String? = null)
 
 /**
  * Checks GitHub for a newer app release on startup (through [GitHubClient], so the release list is fetched at most
@@ -53,6 +54,15 @@ class AppUpdateService(
 
     private val _availableUpdate = MutableStateFlow<AvailableAppUpdate?>(null)
     val availableUpdate: StateFlow<AvailableAppUpdate?> = _availableUpdate.asStateFlow()
+
+    private val _isInstalling = MutableStateFlow(false)
+    val isInstalling: StateFlow<Boolean> = _isInstalling.asStateFlow()
+
+    private val _installProgress = MutableStateFlow<Float?>(null)
+    val installProgress: StateFlow<Float?> = _installProgress.asStateFlow()
+
+    private val _installError = MutableStateFlow<String?>(null)
+    val installError: StateFlow<String?> = _installError.asStateFlow()
 
     init {
         scope.launch {
@@ -76,7 +86,13 @@ class AppUpdateService(
             val release = AppReleaseSelector.select(currentVersion, releases, settings.ignoredAppUpdateVersion)
             if (release != null) {
                 val apkAssetUrl = release.assets.firstOrNull {
-                    it.name.endsWith(".apk", ignoreCase = true)
+                    it.name.startsWith("RivoExtra", ignoreCase = true) &&
+                        it.name.endsWith(".apk", ignoreCase = true)
+                }?.browserDownloadUrl?.takeIf { it.isNotBlank() }
+                val patchPrefix = "RivoExtra-patch-${currentVersion}-to-"
+                val patchAssetUrl = release.assets.firstOrNull {
+                    it.name.startsWith(patchPrefix, ignoreCase = true) &&
+                        it.name.endsWith(".rpatch", ignoreCase = true)
                 }?.browserDownloadUrl?.takeIf { it.isNotBlank() }
                 val targetUrl = apkAssetUrl
                     ?: release.htmlUrl.takeIf { it.isNotBlank() }
@@ -84,16 +100,46 @@ class AppUpdateService(
                 _availableUpdate.value = AvailableAppUpdate(
                     tag = release.tagName,
                     releaseNotesMarkdown = release.body.orEmpty(),
-                    downloadUrl = targetUrl)
+                    downloadUrl = targetUrl,
+                    patchUrl = patchAssetUrl)
             }
         } catch (e: Exception) {
             logger.w(e) { "Failed to check for app updates" }
         }
     }
 
+    fun installUpdate(onOpenBrowser: (String) -> Unit) {
+        val update = _availableUpdate.value ?: return
+        if (_isInstalling.value) return
+        _isInstalling.value = true
+        _installProgress.value = 0f
+        _installError.value = null
+        scope.launch {
+            runCatching {
+                installAppUpdate(
+                    apkUrl = update.downloadUrl,
+                    patchUrl = update.patchUrl,
+                    httpClient = github.rawHttpClient,
+                    onProgress = { _installProgress.value = it },
+                    onOpenBrowser = onOpenBrowser,
+                )
+            }.onSuccess {
+                _isInstalling.value = false
+                _installProgress.value = null
+                _availableUpdate.value = null
+            }.onFailure { err ->
+                logger.w(err) { "In-app update failed" }
+                _isInstalling.value = false
+                _installProgress.value = null
+                _installError.value = err.message ?: "Failed to download update"
+            }
+        }
+    }
+
     fun ignoreUpdate() {
         val update = _availableUpdate.value ?: return
         _availableUpdate.value = null
+        _installError.value = null
         scope.launch {
             runCatching {
                 val settings = settingsRepository.getCurrentSettings()
@@ -105,7 +151,9 @@ class AppUpdateService(
     }
 
     fun dismissUpdate() {
+        if (_isInstalling.value) return
         _availableUpdate.value = null
+        _installError.value = null
     }
 }
 

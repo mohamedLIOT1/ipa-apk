@@ -47,5 +47,7 @@ actual class Paths {
         fun init(context: Context) {
             appContext = context.applicationContext
         }
+
+        internal fun getAppContext(): Context? = appContext
     }
 }

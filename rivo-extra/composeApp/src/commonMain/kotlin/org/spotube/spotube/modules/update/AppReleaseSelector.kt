@@ -42,12 +42,35 @@ internal data class GitHubRelease(
  * are also offered newer pre-releases, which `releases/latest` would never return.
  */
 internal object AppReleaseSelector {
-    /** Parses a release tag such as `v6.0.0`, `V6.0.0-beta.2` or `6.0.0+build.7`; null if not SemVer. */
+    private const val RIVO_EXTRA_TAG_PREFIX = "rivo-extra-"
+    private const val RIVO_EXTRA_ASSET_PREFIX = "RivoExtra"
+
+    /**
+     * Parses a release tag such as `v6.0.0`, `V6.0.0-beta.2`, `6.0.0+build.7`,
+     * or `rivo-extra-v6.4.0`; returns null if not valid SemVer.
+     */
     fun parseTag(tag: String): SemVer? {
         val trimmed = tag.trim()
-        val withoutPrefix = if (trimmed.startsWith('v') || trimmed.startsWith('V')) trimmed.drop(1) else trimmed
-        return SemVer.parseOrNull(withoutPrefix)
+        val withoutAppPrefix = if (trimmed.startsWith(RIVO_EXTRA_TAG_PREFIX, ignoreCase = true)) {
+            trimmed.drop(RIVO_EXTRA_TAG_PREFIX.length)
+        } else {
+            trimmed
+        }
+        val withoutVPrefix = if (withoutAppPrefix.startsWith('v') || withoutAppPrefix.startsWith('V')) {
+            withoutAppPrefix.drop(1)
+        } else {
+            withoutAppPrefix
+        }
+        return SemVer.parseOrNull(withoutVPrefix)
     }
+
+    /**
+     * Ensures releases from other apps sharing the same repo (e.g. regular Rivo) are ignored
+     * whenever assets are attached and none belong to Rivo Extra.
+     */
+    fun isRivoExtraRelease(release: GitHubRelease): Boolean =
+        release.assets.isEmpty() ||
+            release.assets.any { it.name.startsWith(RIVO_EXTRA_ASSET_PREFIX, ignoreCase = true) }
 
     fun select(currentVersion: SemVer, releases: List<GitHubRelease>, ignoredTag: String?): GitHubRelease? {
         val ignoredVersion = ignoredTag?.let(::parseTag)
@@ -55,6 +78,7 @@ internal object AppReleaseSelector {
 
         return releases.asSequence()
             .filterNot { it.draft }
+            .filter(::isRivoExtraRelease)
             .mapNotNull { release -> parseTag(release.tagName)?.let { release to it } }
             .filter { (_, version) -> includePreReleases || version.preRelease == null }
             .maxWithOrNull(compareBy { it.second })

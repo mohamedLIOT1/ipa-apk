@@ -35,10 +35,29 @@ jobs:
       - name: Assemble Rivo Extra APK
         run: ./gradlew :composeApp:assembleStableDebug
 
-      - name: Package APK
+      - name: Package APK & Generate Delta Patch
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           APK_FILE=$(find composeApp/build/outputs/apk -name "*.apk" -type f | head -1)
           cp "$APK_FILE" RivoExtra-android.apk
+          NEW_VER=$(sed -n 's/^val version = "\([^"]*\)"/\1/p' composeApp/build.gradle.kts | head -n 1)
+          echo "NEW_VER=$NEW_VER" >> "$GITHUB_ENV"
+          echo "TAG=rivo-extra-v$NEW_VER" >> "$GITHUB_ENV"
+
+          # Download previous APK from rivo-extra-latest to build a small delta patch
+          if gh release download rivo-extra-latest -p "RivoExtra-android.apk" -R "${{ github.repository }}" -O /tmp/prev.apk 2>/dev/null; then
+            AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1)
+            OLD_VER=""
+            if [ -n "$AAPT2" ]; then
+              OLD_VER=$("$AAPT2" dump badging /tmp/prev.apk 2>/dev/null | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n 1)
+            fi
+            if [ -n "$OLD_VER" ] && [ "$OLD_VER" != "$NEW_VER" ]; then
+              PATCH_NAME="RivoExtra-patch-${OLD_VER}-to-${NEW_VER}.rpatch"
+              python3 scripts/make_apk_patch.py /tmp/prev.apk RivoExtra-android.apk "$PATCH_NAME"
+              echo "PATCH_FILE=rivo-extra/$PATCH_NAME" >> "$GITHUB_ENV"
+            fi
+          fi
 
       - name: Upload RivoExtra-android.apk
         uses: actions/upload-artifact@v4
@@ -46,10 +65,23 @@ jobs:
           name: rivo-extra-android-apk
           path: rivo-extra/RivoExtra-android.apk
 
-      - name: Publish direct APK to Release
+      - name: Publish APK & Patch to rivo-extra-latest
         uses: softprops/action-gh-release@v2
         with:
           tag_name: rivo-extra-latest
           name: Rivo Extra Latest (APK & IPA)
-          files: rivo-extra/RivoExtra-android.apk
+          files: |
+            rivo-extra/RivoExtra-android.apk
+            ${{ env.PATCH_FILE }}
           make_latest: "true"
+
+      - name: Publish Versioned OTA Release (${{ env.TAG }})
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: Rivo Extra ${{ env.TAG }}
+          body: "Rivo Extra ${{ env.NEW_VER }} release (supports in-app delta `.rpatch` & full APK updates)."
+          files: |
+            rivo-extra/RivoExtra-android.apk
+            ${{ env.PATCH_FILE }}
+          make_latest: "false"

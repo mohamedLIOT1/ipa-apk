@@ -182,6 +182,9 @@ fun App(
     val themeUpdateService: ThemeUpdateService = koinInject()
     val availableThemeUpdate by themeUpdateService.prompt.collectAsStateWithLifecycle()
     val availableAppUpdate by appUpdateService.availableUpdate.collectAsStateWithLifecycle()
+    val isInstallingAppUpdate by appUpdateService.isInstalling.collectAsStateWithLifecycle()
+    val appUpdateProgress by appUpdateService.installProgress.collectAsStateWithLifecycle()
+    val appUpdateError by appUpdateService.installError.collectAsStateWithLifecycle()
     val availablePluginUpdate by pluginUpdateService.availableUpdate.collectAsStateWithLifecycle()
     val pluginPermissionReview by pluginUpdateService.permissionReview.collectAsStateWithLifecycle()
 
@@ -265,11 +268,15 @@ fun App(
                 availableAppUpdate?.let { update ->
                     AppUpdateDialog(
                         update = update,
+                        isInstalling = isInstallingAppUpdate,
+                        progress = appUpdateProgress,
+                        installError = appUpdateError,
                         onDismiss = appUpdateService::dismissUpdate,
                         onIgnore = appUpdateService::ignoreUpdate,
                         onUpdate = {
-                            runCatching { openUrlInBrowser(update.downloadUrl) }
-                            appUpdateService.dismissUpdate()
+                            appUpdateService.installUpdate { url ->
+                                runCatching { openUrlInBrowser(url) }
+                            }
                         })
                 }
                 availablePluginUpdate?.let { update ->
