@@ -27,7 +27,7 @@ import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.modules.plugin.AudioPluginSource
-import org.spotube.spotube.modules.plugin.PluginService
+import org.spotube.spotube.core.zipline.PluginService
 import org.spotube.spotube.modules.settings.UserSettingsSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -239,7 +239,7 @@ class StreamingUrlRepository(
 
     private suspend fun resolveStreamInfoUncached(
         track: MetadataTrack,
-        audioPlugin: org.spotube.spotube.modules.plugin.PluginService,
+        audioPlugin: PluginService,
         preferredFormat: AudioFormat,
         preferredQuality: AudioQuality,
         useUrlCache: Boolean,
