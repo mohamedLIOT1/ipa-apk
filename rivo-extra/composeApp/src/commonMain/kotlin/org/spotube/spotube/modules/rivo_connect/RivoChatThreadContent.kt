@@ -111,7 +111,6 @@ internal fun RivoChatThreadContent(
         }
     }
 
-    val statusInsets = WindowInsets.statusBars.asPaddingValues()
     val bottomInset = LocalAppShellBottomInset.current
     val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
     val composerBottomPadding = maxOf(bottomInset, imeBottom)

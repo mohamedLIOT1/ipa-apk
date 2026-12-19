@@ -158,7 +158,7 @@ class PlaylistRepository(
         if (playlistId.isBlank()) return null
         return runCatching {
             embedFallbackCache.get(playlistId) {
-                val res = httpClientFactory.plain.get("https://open.spotify.com/embed/playlist/$playlistId")
+                val res = httpClientFactory.default.get("https://open.spotify.com/embed/playlist/$playlistId")
                 if (!res.status.isSuccess()) error("HTTP ${res.status.value}")
                 val html = res.bodyAsText()
                 val marker = "<script id=\"__NEXT_DATA__\" type=\"application/json\">"

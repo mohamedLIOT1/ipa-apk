@@ -272,15 +272,15 @@ fun RivoPublicUserProfileScreen(
                             fontWeight = FontWeight.Black,
                         )
                     }
-                    items(profile.playlists, key = { it.resolvedId.ifBlank { it.name } }) { playlist ->
+                    items(profile.playlists, key = { it.id.ifBlank { it.name } }) { playlist ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(RivoCardBg)
                                 .border(1.dp, RivoBorder, RoundedCornerShape(12.dp))
-                                .clickable(enabled = playlist.resolvedId.isNotBlank()) {
-                                    navigationCommands.navigateTo(Routes.RivoPlaylist(playlist.resolvedId))
+                                .clickable(enabled = playlist.id.isNotBlank()) {
+                                    navigationCommands.navigateTo(Routes.RivoPlaylist(playlist.id))
                                 }
                                 .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -302,7 +302,7 @@ fun RivoPublicUserProfileScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 Text(
-                                    text = "${playlist.resolvedTrackCount} tracks",
+                                    text = "${playlist.trackIds.size} tracks",
                                     color = RivoMuted,
                                     fontSize = 11.sp,
                                 )

@@ -27,6 +27,7 @@ import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.modules.plugin.AudioPluginSource
+import org.spotube.spotube.modules.plugin.PluginService
 import org.spotube.spotube.modules.settings.UserSettingsSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -218,7 +219,7 @@ class StreamingUrlRepository(
                 return cached
             }
 
-            val inFlightKey = "$trackId:${preferredFormat.name}:${preferredQuality.name}:${audioPlugin.pluginId}"
+            val inFlightKey = "$trackId:${preferredFormat.codec}:${preferredFormat.container}:$preferredQuality:${audioPlugin.pluginId}"
             val deferred = inFlightMutex.withLock {
                 inFlightResolutions.getOrPut(inFlightKey) {
                     prefetchScope.async {
