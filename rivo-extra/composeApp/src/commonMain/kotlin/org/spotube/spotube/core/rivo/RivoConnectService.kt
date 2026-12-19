@@ -457,6 +457,35 @@ class RivoConnectService(
         }.getOrDefault(emptyList())
     }
 
+    suspend fun fetchUserProfile(userId: String): RivoUserDto? {
+        val clean = userId.trim()
+        if (clean.isBlank()) return null
+        val token = settingsRepository.userSettings.first().rivoAuthToken
+        return runCatching {
+            val res = httpClientFactory.json.get("$RIVO_API_BASE/users/${clean.encodeURLParameter()}/profile") {
+                if (token.isNotBlank()) header(HttpHeaders.Authorization, "Bearer $token")
+            }
+            if (res.status.isSuccess()) {
+                json.decodeFromString<RivoProfileResponse>(res.body()).user
+            } else null
+        }.getOrNull()
+    }
+
+    suspend fun toggleFollowUser(userId: String, currentlyFollowing: Boolean): Boolean? {
+        val token = settingsRepository.userSettings.first().rivoAuthToken
+        if (token.isBlank() || userId.isBlank()) return null
+        val action = if (currentlyFollowing) "unfollow" else "follow"
+        return runCatching {
+            val res = httpClientFactory.json.post("$RIVO_API_BASE/users/${userId.encodeURLParameter()}/$action") {
+                header(HttpHeaders.Authorization, "Bearer $token")
+            }
+            if (res.status.isSuccess()) {
+                refreshFriends(token)
+                !currentlyFollowing
+            } else null
+        }.getOrNull()
+    }
+
     suspend fun refreshFriends(tokenOverride: String? = null) {
         val token = tokenOverride ?: settingsRepository.userSettings.first().rivoAuthToken
         if (token.isBlank()) return

@@ -917,13 +917,17 @@ class JamRoomService(
 
     // ---------- Helpers ----------
 
-    private fun serverUrl(): String =
-        settingsRepository.userSettings.value.jamServerUrl.trim()
-            .ifBlank { org.spotube.spotube.core.rivo.RIVO_ORIGIN }
+    private fun serverUrl(): String {
+        val configured = settingsRepository.userSettings.value.jamServerUrl.trim().trimEnd('/')
+        return if (configured.isBlank() || configured.equals("https://jam.spotube.cc", ignoreCase = true)) {
+            "https://rivo-m.duckdns.org"
+        } else configured
+    }
 
     private suspend fun participantName(deviceKey: String): String {
         val s = settingsRepository.userSettings.value
-        val preferred = s.jamParticipantName.ifBlank { s.rivoUserName }
+        val rivoName = if (s.rivoAuthToken.isNotBlank()) s.rivoUserName.trim() else ""
+        val preferred = rivoName.ifBlank { s.jamParticipantName }.ifBlank { s.rivoUserName }
         return JamNames.normalize(preferred)
             .take(JamNames.MAX_LENGTH)
             .ifBlank { JamNames.generate(deviceKey) }

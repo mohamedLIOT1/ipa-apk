@@ -2,8 +2,11 @@ package org.spotube.spotube.modules.welcome.pages
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,6 +17,9 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +51,8 @@ fun RivoAuthPage(
     viewModel: RivoConnectViewModel = koinViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var isSignUp by remember { mutableStateOf(false) }
+    val nameState = rememberTextFieldState()
     val identifierState = rememberTextFieldState()
     val passwordState = rememberTextFieldState()
 
@@ -93,14 +101,66 @@ fun RivoAuthPage(
                     Text("Continue to Plugins")
                 }
             } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(AppTheme.colors.surface)
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (!isSignUp) RivoTeal else Color.Transparent)
+                            .clickable { isSignUp = false }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Sign In",
+                            style = AppTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (!isSignUp) Color.White else AppTheme.colors.onSurfaceVariant,
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (isSignUp) RivoTeal else Color.Transparent)
+                            .clickable { isSignUp = true }
+                            .padding(vertical = 8.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Create Account",
+                            style = AppTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isSignUp) Color.White else AppTheme.colors.onSurfaceVariant,
+                        )
+                    }
+                }
                 Text(
-                    text = "Sign in with your Rivo email & password first, then connect your music plugins in the next step.",
+                    text = if (isSignUp) {
+                        "Create a new Rivo account to sync playlists, chats, Jam rooms, and listening stats."
+                    } else {
+                        "Sign in with your Rivo email & password first, then connect your music plugins in the next step."
+                    },
                     style = AppTheme.typography.bodySmall,
                     color = AppTheme.colors.onSurfaceVariant,
                 )
+                if (isSignUp) {
+                    MillenniumTextField(
+                        state = nameState,
+                        placeholder = "Username / Display name",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
                 MillenniumTextField(
                     state = identifierState,
-                    placeholder = "Email or username",
+                    placeholder = if (isSignUp) "Email" else "Email or username",
                     modifier = Modifier.fillMaxWidth(),
                 )
                 RivoPasswordField(
@@ -117,17 +177,33 @@ fun RivoAuthPage(
                 }
                 MillenniumButton(
                     onClick = {
-                        viewModel.login(
-                            identifierState.text.toString(),
-                            passwordState.text.toString(),
-                        )
+                        if (isSignUp) {
+                            viewModel.register(
+                                nameState.text.toString(),
+                                identifierState.text.toString(),
+                                passwordState.text.toString(),
+                            )
+                        } else {
+                            viewModel.login(
+                                identifierState.text.toString(),
+                                passwordState.text.toString(),
+                            )
+                        }
                     },
                     enabled = !state.isLoading &&
+                        (!isSignUp || nameState.text.isNotBlank()) &&
                         identifierState.text.isNotBlank() &&
                         passwordState.text.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(if (state.isLoading) "Signing in..." else "Sign in with Rivo")
+                    Text(
+                        when {
+                            state.isLoading && isSignUp -> "Creating account..."
+                            state.isLoading -> "Signing in..."
+                            isSignUp -> "Create Rivo Account"
+                            else -> "Sign in with Rivo"
+                        }
+                    )
                 }
                 MillenniumButton(
                     onClick = onSignedIn,

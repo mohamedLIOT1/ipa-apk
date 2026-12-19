@@ -29,10 +29,12 @@ import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.modules.plugin.AudioPluginSource
 import org.spotube.spotube.modules.settings.UserSettingsSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
@@ -113,6 +115,8 @@ class StreamingUrlRepository(
     private val streamUrlCache = mutableMapOf<String, CachedStreamUrl>()
     private val alternativesCacheMutex = Mutex()
     private val alternativesCache = mutableMapOf<String, CachedAlternatives>()
+    private val inFlightMutex = Mutex()
+    private val inFlightResolutions = mutableMapOf<String, Deferred<StreamInfo?>>()
 
     init {
         observeAndPrefetchNextTrack()
@@ -128,12 +132,16 @@ class StreamingUrlRepository(
                     prefetchJob?.cancel()
                     val currentId = (current as? QueueEntry.StreamingTrack)?.track?.id ?: return@collect
                     prefetchJob = prefetchScope.launch {
-                        delay(1500L)
+                        delay(300L)
                         val queue = audioPlayerQueue.queueFlow.value
                         val idx = queue.indexOfFirst { it is QueueEntry.StreamingTrack && it.track.id == currentId }
-                        val next = if (idx >= 0) queue.getOrNull(idx + 1) as? QueueEntry.StreamingTrack else null
-                        if (next != null) {
-                            runCatching { resolveStreamInfo(next.track) }
+                        if (idx >= 0) {
+                            (1..2).forEach { offset ->
+                                val next = queue.getOrNull(idx + offset) as? QueueEntry.StreamingTrack
+                                if (next != null) {
+                                    runCatching { resolveStreamInfo(next.track) }
+                                }
+                            }
                         }
                     }
                 }
@@ -209,7 +217,34 @@ class StreamingUrlRepository(
                 }
                 return cached
             }
+
+            val inFlightKey = "$trackId:${preferredFormat.name}:${preferredQuality.name}:${audioPlugin.pluginId}"
+            val deferred = inFlightMutex.withLock {
+                inFlightResolutions.getOrPut(inFlightKey) {
+                    prefetchScope.async {
+                        try {
+                            resolveStreamInfoUncached(track, audioPlugin, preferredFormat, preferredQuality, useUrlCache, ::select)
+                        } finally {
+                            inFlightMutex.withLock { inFlightResolutions.remove(inFlightKey) }
+                        }
+                    }
+                }
+            }
+            return deferred.await()
         }
+
+        return resolveStreamInfoUncached(track, audioPlugin, preferredFormat, preferredQuality, useUrlCache, ::select)
+    }
+
+    private suspend fun resolveStreamInfoUncached(
+        track: MetadataTrack,
+        audioPlugin: org.spotube.spotube.modules.plugin.PluginService,
+        preferredFormat: AudioFormat,
+        preferredQuality: AudioQuality,
+        useUrlCache: Boolean,
+        select: (AudioSource.Streamed, String) -> AudioStream?,
+    ): StreamInfo? {
+        val trackId = track.id
 
         val source = matchedTracksRepository.getTrackSource(track, audioPlugin.pluginId)
 

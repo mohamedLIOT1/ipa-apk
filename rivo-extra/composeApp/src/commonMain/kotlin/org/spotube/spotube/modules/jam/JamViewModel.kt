@@ -80,7 +80,9 @@ data class JamUiState(
     /** The name the user picked (blank when they haven't). */
     val customName: String = "",
     /** This device's generated name, used when [customName] is blank. */
-    val defaultName: String = ""
+    val defaultName: String = "",
+    /** Logged-in Rivo account name; when non-blank, Jam automatically joins as this user. */
+    val rivoAccountName: String = "",
 )
 
 class JamViewModel(
@@ -148,7 +150,12 @@ class JamViewModel(
             },
             roomCode = roomCode,
             serverHost = settings?.jamServerUrl.orEmpty()
-                .ifBlank { org.spotube.spotube.core.rivo.RIVO_ORIGIN }
+                .trim()
+                .let { url ->
+                    if (url.isBlank() || url.equals("https://jam.spotube.cc", ignoreCase = true)) {
+                        "https://rivo-m.duckdns.org"
+                    } else url
+                }
                 .substringAfter("://").substringBefore('/'),
             serverConfigured = serverConfigured,
             error = localError ?: connectionError,
@@ -163,7 +170,10 @@ class JamViewModel(
             isHost = role == JamRole.Host,
             supportsNativeShare = supportsNativeShare,
             customName = settings?.jamParticipantName.orEmpty(),
-            defaultName = values[13] as String
+            defaultName = values[13] as String,
+            rivoAccountName = if (settings?.rivoAuthToken?.isNotBlank() == true) {
+                settings.rivoUserName.trim()
+            } else "",
         )
     }.stateIn(
         viewModelScope,

@@ -173,9 +173,11 @@ class LibraryRepository(
 
     suspend fun removeSavedPlaylists(ids: List<String>) {
         authPlugin?.let { plugin ->
-            pluginManager.withScope {
-                plugin.use {
-                    metadataPlaylistAPI.removeSavedPlaylists(ids)
+            runCatching {
+                pluginManager.withScope {
+                    plugin.use {
+                        metadataPlaylistAPI.removeSavedPlaylists(ids)
+                    }
                 }
             }
             playlistCache.invalidateAll()

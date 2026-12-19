@@ -433,6 +433,11 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                                 onArtistsOverflowClick = { track ->
                                     // No-op for now, could show a dialog with all artists
                                 },
+                                onUserClick = { user ->
+                                    if (user.id.isNotBlank()) {
+                                        navigationCommands.navigateTo(Routes.RivoUserProfile(user.id))
+                                    }
+                                },
                                 modifier = Modifier
                                     .fillMaxSize()
                             )
@@ -464,6 +469,11 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                                 },
                                 onArtistsOverflowClick = { track ->
                                     // No-op for now, could show a dialog with all artists
+                                },
+                                onUserClick = { user ->
+                                    if (user.id.isNotBlank()) {
+                                        navigationCommands.navigateTo(Routes.RivoUserProfile(user.id))
+                                    }
                                 },
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -505,6 +515,11 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
                                 query = state.query,
                                 users = state.users,
                                 onLoadNextPage = viewModel::loadNextUsers,
+                                onUserClick = { user ->
+                                    if (user.id.isNotBlank()) {
+                                        navigationCommands.navigateTo(Routes.RivoUserProfile(user.id))
+                                    }
+                                },
                                 modifier = Modifier
                                     .fillMaxSize()
                             )
@@ -650,6 +665,7 @@ private fun SearchAllTab(
     onArtistClick: (MetadataArtist.Basic) -> Unit,
     onAlbumClick: (MetadataAlbum.Detailed) -> Unit,
     onArtistsOverflowClick: (MetadataTrack) -> Unit,
+    onUserClick: (MetadataUser) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (query.isBlank()) {
@@ -769,7 +785,9 @@ private fun SearchAllTab(
                         title = stringResource(Res.string.search_section_users),
                         onSeeAll = { onSeeAll(MetadataSupportedSearchType.USER) }) {
                         users.items.forEach { user ->
-                            item(key = user.id) { UserCard(user = user) }
+                            item(key = user.id) {
+                                UserCard(user = user, onClick = { onUserClick(user) })
+                            }
                         }
                     }
                 }
@@ -796,6 +814,7 @@ private fun SearchTracksTab(
     onArtistClick: (MetadataArtist.Basic) -> Unit,
     onAlbumClick: (MetadataAlbum.Detailed) -> Unit,
     onArtistsOverflowClick: (MetadataTrack) -> Unit,
+    onUserClick: (MetadataUser) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (query.isBlank()) {
@@ -904,6 +923,7 @@ private fun SearchUsersTab(
     query: String,
     users: SearchPagedState<MetadataUser>,
     onLoadNextPage: () -> Unit,
+    onUserClick: (MetadataUser) -> Unit,
     modifier: Modifier = Modifier
 ) {
     SearchGridTab(
@@ -917,7 +937,7 @@ private fun SearchUsersTab(
         loadingMessage = stringResource(Res.string.search_loading_users),
         modifier = modifier
     ) { user ->
-        UserCard(user = user, modifier = Modifier.fillMaxWidth())
+        UserCard(user = user, onClick = { onUserClick(user) }, modifier = Modifier.fillMaxWidth())
     }
 }
 

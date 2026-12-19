@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -58,6 +59,7 @@ import compose.icons.feathericons.X
 import org.spotube.spotube.core.rivo.RivoChatMessageDto
 import org.spotube.spotube.core.rivo.RivoUserDto
 import org.spotube.spotube.core.ui.theming.AppIcon
+import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
 
 private val JamCodeRegex = Regex("JAM-[A-Z0-9]{4,8}")
 private val JamLinkRegex = Regex("(?:https?://[^/]+/jam/|rivo://jam/)([A-Za-z0-9_-]{4,16})", RegexOption.IGNORE_CASE)
@@ -109,6 +111,10 @@ internal fun RivoChatThreadContent(
         }
     }
 
+    val statusInsets = WindowInsets.statusBars.asPaddingValues()
+    val bottomInset = LocalAppShellBottomInset.current
+    val imeBottom = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val composerBottomPadding = maxOf(bottomInset, imeBottom)
     Column(modifier = Modifier.fillMaxSize().background(RivoScreenBg)) {
         // Thread Header (matches chat.jpg pixel-for-pixel)
         Row(
@@ -424,7 +430,7 @@ internal fun RivoChatThreadContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(RivoHeaderBg)
-                .padding(horizontal = 10.dp, vertical = 10.dp),
+                .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 10.dp + composerBottomPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

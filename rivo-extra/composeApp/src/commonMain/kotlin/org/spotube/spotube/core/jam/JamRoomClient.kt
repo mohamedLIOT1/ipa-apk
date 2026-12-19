@@ -497,7 +497,7 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
     }
 
     private fun buildSocketIoWsUrl(serverUrl: String, authToken: String?): String {
-        val clean = serverUrl.trim().trimEnd('/')
+        val clean = serverUrl.trim().trimEnd('/').removeSuffix("/api")
         val wsBase = when {
             clean.startsWith("https://", ignoreCase = true) -> "wss://" + clean.drop(8)
             clean.startsWith("http://", ignoreCase = true) -> "ws://" + clean.drop(7)

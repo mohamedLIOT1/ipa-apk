@@ -46,14 +46,13 @@ import spotube.composeapp.generated.resources.*
 @Composable
 fun UserCard(
     user: MetadataUser,
+    onClick: () -> Unit = {},
     modifier: Modifier = Modifier) {
     AvatarCard(
         title = user.displayName ?: user.username,
         subtitle = stringResource(Res.string.media_user),
         imageURL = user.thumbnails.firstOrNull()?.url,
-        onClick = {
-            // TODO: Route to user details screen.
-        },
+        onClick = onClick,
         modifier = modifier)
 }
 

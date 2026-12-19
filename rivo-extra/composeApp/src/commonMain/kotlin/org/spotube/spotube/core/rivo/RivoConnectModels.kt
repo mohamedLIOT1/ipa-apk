@@ -84,6 +84,7 @@ data class RivoUserDto(
     val weeklyWeek: String = "",
     val topTrack: RivoTopTrackDto? = null,
     val unreadCount: Int = 0,
+    val isFollowing: Boolean = false,
 ) {
     val resolvedId: String get() = id.ifBlank { mongoId }
     val resolvedAvatar: String get() = resolveRivoMediaUrl(avatar)

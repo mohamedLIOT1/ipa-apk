@@ -23,9 +23,22 @@ import org.spotube.spotube.core.ui.theming.AppIcon
 import org.spotube.millennium.composables.MillenniumButton
 import org.spotube.millennium.composables.MillenniumButtonStyle
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import compose.icons.feathericons.AlertCircle
+import compose.icons.feathericons.ArrowLeft
+import compose.icons.feathericons.Trash2
 
 import com.composeunstyled.Text
 import androidx.compose.runtime.Composable
@@ -118,8 +131,93 @@ fun PlaylistScreen(
     val isPlaying = currentCollectionEntry?.id == playlistId &&
         playerState == PlayerState.PLAYING
 
-    val errorMessage = (state as? PlaylistScreenState.Error)?.message
+    val errorState = state as? PlaylistScreenState.Error
+    val errorMessage = errorState?.message
     val isLoading = state is PlaylistScreenState.Loading && (dataState == null || dataState.tracks.isEmpty())
+    val isRemoving by viewModel.isRemoving.collectAsStateWithLifecycle()
+
+    if (errorState != null && (errorState.isUnavailable || savedPlaylistIds.contains(playlistId))) {
+        val isSaved = savedPlaylistIds.contains(playlistId)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(16.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                MillenniumIconButton(
+                    onClick = { navigationCommands.pop() },
+                    style = MillenniumIconButtonStyle.Quiet,
+                ) {
+                    AppIcon(
+                        imageVector = FeatherIcons.ArrowLeft,
+                        contentDescription = "Back",
+                    )
+                }
+            }
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    AppIcon(
+                        imageVector = FeatherIcons.AlertCircle,
+                        contentDescription = null,
+                        modifier = Modifier.size(48.dp),
+                    )
+                    Text(
+                        text = if (errorState.isUnavailable) "Playlist Unavailable" else "Couldn't Load Playlist",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        text = errorState.message,
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    if (isSaved || errorState.isUnavailable) {
+                        MillenniumButton(
+                            enabled = !isRemoving,
+                            onClick = {
+                                viewModel.removeUnavailableFromLibrary {
+                                    navigationCommands.pop()
+                                }
+                            },
+                            style = MillenniumButtonStyle.Primary,
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                AppIcon(
+                                    imageVector = FeatherIcons.Trash2,
+                                    contentDescription = null,
+                                )
+                                Text(if (isRemoving) "Removing..." else "Remove from Library")
+                            }
+                        }
+                    }
+                    MillenniumButton(
+                        enabled = !isRemoving,
+                        onClick = { viewModel.refresh() },
+                        style = MillenniumButtonStyle.Secondary,
+                    ) {
+                        Text("Retry")
+                    }
+                }
+            }
+        }
+        return
+    }
 
     val footerContent: (@Composable () -> Unit)? = if (isOwner && dataState != null) {
         {

@@ -392,12 +392,40 @@ private fun JamInactiveSetupContent(
             .border(1.dp, JamCardBorder, RoundedCornerShape(16.dp))
             .padding(14.dp),
     ) {
-        JamNameSettingCard(
-            customName = state.customName,
-            defaultName = state.defaultName,
-            onNameSaved = onSaveName,
-            enabled = !state.isBusy,
-        )
+        if (state.rivoAccountName.isNotBlank()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Joining as ${state.rivoAccountName}",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "Using your Rivo account",
+                        color = JamMuted,
+                        fontSize = 11.5.sp,
+                    )
+                }
+                Text(
+                    text = "RIVO",
+                    color = JamTeal,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        } else {
+            JamNameSettingCard(
+                customName = state.customName,
+                defaultName = state.defaultName,
+                onNameSaved = onSaveName,
+                enabled = !state.isBusy,
+            )
+        }
     }
 
     Spacer(Modifier.height(2.dp))

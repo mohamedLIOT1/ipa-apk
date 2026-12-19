@@ -65,18 +65,36 @@ import org.spotube.spotube.modules.settings.SettingsRepository
 import org.spotube.spotube.modules.settings.Theme
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.TextFieldValue
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.yield
 
 object RivoTopBarSearchBridge {
     private val _query = MutableStateFlow("")
     val query = _query.asStateFlow()
 
+    private val _focusRequested = MutableStateFlow(false)
+    val focusRequested = _focusRequested.asStateFlow()
+
     fun setQuery(value: String) {
         _query.value = value
+    }
+
+    fun requestFocus() {
+        _focusRequested.value = true
+    }
+
+    fun consumeFocusRequest() {
+        _focusRequested.value = false
     }
 }
 
@@ -138,6 +156,30 @@ fun RivoTopBar(
 
             // Center: Live Search Bar (only navigates to Search when user actually types!)
             val topBarQuery by RivoTopBarSearchBridge.query.collectAsStateWithLifecycle()
+            val focusRequested by RivoTopBarSearchBridge.focusRequested.collectAsStateWithLifecycle()
+            val focusRequester = remember { FocusRequester() }
+            val keyboardController = LocalSoftwareKeyboardController.current
+            var textFieldValue by remember {
+                mutableStateOf(
+                    TextFieldValue(text = topBarQuery, selection = TextRange(topBarQuery.length))
+                )
+            }
+            LaunchedEffect(topBarQuery) {
+                if (textFieldValue.text != topBarQuery) {
+                    textFieldValue = TextFieldValue(
+                        text = topBarQuery,
+                        selection = TextRange(topBarQuery.length),
+                    )
+                }
+            }
+            LaunchedEffect(focusRequested) {
+                if (focusRequested) {
+                    yield()
+                    runCatching { focusRequester.requestFocus() }
+                    keyboardController?.show()
+                    RivoTopBarSearchBridge.consumeFocusRequest()
+                }
+            }
             Row(
                 modifier = Modifier
                     .weight(1f)
@@ -156,7 +198,7 @@ fun RivoTopBar(
                     modifier = Modifier.size(14.dp),
                 )
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                    if (topBarQuery.isEmpty()) {
+                    if (textFieldValue.text.isEmpty()) {
                         Text(
                             text = "Search songs, artists...",
                             fontSize = 12.sp,
@@ -166,11 +208,13 @@ fun RivoTopBar(
                         )
                     }
                     BasicTextField(
-                        value = topBarQuery,
-                        onValueChange = { next ->
-                            val wasEmpty = topBarQuery.isEmpty()
-                            RivoTopBarSearchBridge.setQuery(next)
-                            if (wasEmpty && next.isNotEmpty()) {
+                        value = textFieldValue,
+                        onValueChange = { nextValue ->
+                            val wasEmpty = textFieldValue.text.isEmpty()
+                            textFieldValue = nextValue
+                            RivoTopBarSearchBridge.setQuery(nextValue.text)
+                            if (wasEmpty && nextValue.text.isNotEmpty()) {
+                                RivoTopBarSearchBridge.requestFocus()
                                 navigationCommands.navigateTo(Routes.Search)
                             }
                         },
@@ -180,7 +224,9 @@ fun RivoTopBar(
                             fontSize = 12.sp,
                         ),
                         cursorBrush = SolidColor(RivoTeal),
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(focusRequester),
                     )
                 }
                 if (topBarQuery.isNotEmpty()) {

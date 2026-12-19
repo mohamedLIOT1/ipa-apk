@@ -101,7 +101,7 @@ sealed interface PlaylistScreenState {
             override val isSaving: Boolean = false) : Data
     }
 
-    data class Error(val message: String) : PlaylistScreenState
+    data class Error(val message: String, val isUnavailable: Boolean = false) : PlaylistScreenState
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -152,6 +152,9 @@ class PlaylistViewModel(
     private val _blacklistedArtistIds = MutableStateFlow<Set<String>>(emptySet())
     val blacklistedArtistIds: StateFlow<Set<String>> = _blacklistedArtistIds.asStateFlow()
 
+    private val _isRemoving = MutableStateFlow(false)
+    val isRemoving: StateFlow<Boolean> = _isRemoving.asStateFlow()
+
     private val _tracksToAddToPlaylist = MutableStateFlow<List<MetadataTrack>>(emptyList())
     private val _showAddToPlaylistPicker = MutableStateFlow(false)
     val showAddToPlaylistPicker: StateFlow<Boolean> = _showAddToPlaylistPicker.asStateFlow()
@@ -199,10 +202,27 @@ class PlaylistViewModel(
         }
     }
 
+    private fun isPlaylistUnavailableError(e: Throwable): Boolean {
+        val msg = listOfNotNull(e.message, e.cause?.message).joinToString(" ").lowercase()
+        return ("$.data" in msg && "null" in msg) ||
+            "{\"data\":null" in msg ||
+            "not found" in msg ||
+            "404" in msg ||
+            "does not exist" in msg
+    }
+
     private suspend fun loadInitialData() = runCatching {
         _state.value = PlaylistScreenState.Loading
         val playlistInfo = repository.getPlaylistInfo(playlistId)
         val tracksResult = repository.getPlaylistTracks(playlistId)
+
+        if (playlistInfo == null && tracksResult?.items.isNullOrEmpty()) {
+            _state.value = PlaylistScreenState.Error(
+                message = "This playlist was deleted or is no longer available.",
+                isUnavailable = true,
+            )
+            return@runCatching
+        }
 
         tracksResult?.items?.let { savedTracksRepository.isSavedTracks(it.map { item -> item.id }) }
         _state.value = PlaylistScreenState.Data.Loaded(
@@ -212,7 +232,29 @@ class PlaylistViewModel(
             nextPagination = tracksResult?.nextPagination)
     }.onFailure { e ->
         logger.e(e) { "Failed to load playlist" }
-        _state.value = PlaylistScreenState.Error(e.message ?: getString(Res.string.common_unknown_error))
+        val unavailable = isPlaylistUnavailableError(e)
+        _state.value = PlaylistScreenState.Error(
+            message = if (unavailable) {
+                "This playlist was deleted or is no longer available."
+            } else {
+                e.message ?: getString(Res.string.common_unknown_error)
+            },
+            isUnavailable = unavailable,
+        )
+    }
+
+    fun removeUnavailableFromLibrary(onRemoved: () -> Unit) {
+        if (_isRemoving.value) return
+        _isRemoving.value = true
+        viewModelScope.launch {
+            runCatching {
+                libraryRepository.removeSavedPlaylists(listOf(playlistId))
+            }.onFailure { e ->
+                logger.e(e) { "Failed to remove unavailable playlist $playlistId" }
+            }
+            _isRemoving.value = false
+            onRemoved()
+        }
     }
 
     suspend fun loadMoreTracks() = runCatching {

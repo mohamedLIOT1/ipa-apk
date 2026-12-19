@@ -136,6 +136,9 @@ sealed interface Routes : NavKey {
     data class RivoArtist(val artistName: String) : Routes
 
     @Serializable
+    data class RivoUserProfile(val userId: String) : Routes
+
+    @Serializable
     data object Quran : Routes
 
     @Serializable
@@ -305,6 +308,12 @@ val navigationModule = module {
     navigation<Routes.RivoArtist> {
         org.spotube.spotube.modules.rivo_connect.RivoArtistScreen(
             artistName = it.artistName,
+            navigationCommands = get(),
+        )
+    }
+    navigation<Routes.RivoUserProfile> {
+        org.spotube.spotube.modules.rivo_connect.RivoPublicUserProfileScreen(
+            userId = it.userId,
             navigationCommands = get(),
         )
     }

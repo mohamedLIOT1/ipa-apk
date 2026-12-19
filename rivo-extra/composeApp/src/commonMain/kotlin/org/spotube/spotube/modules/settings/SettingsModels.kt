@@ -140,8 +140,8 @@ fun UserSettings.downloadFolderPath(paths: Paths): String =
         DownloadFolderLocation.APP_CACHE -> "${paths.getApplicationCacheDirPath()}/downloads"
     }
 
-/** The public Group Jam room server. */
-const val DEFAULT_JAM_SERVER_URL = "https://jam.spotube.cc"
+/** The public Rivo Group Jam room server. */
+const val DEFAULT_JAM_SERVER_URL = "https://rivo-m.duckdns.org"
 
 /** Whether [url] can be a room server address (http(s), or ws(s) for self-hosters). */
 internal fun isJamServerUrl(url: String): Boolean =
