@@ -62,10 +62,11 @@ Because `mohamedLIOT1/ipa-apk` may host releases for both regular Rivo and Rivo 
 
 ## Binary Delta Patching (`.rpatch`) & Common Install Pitfalls
 Rivo Extra supports Android in-app binary delta updates (`RPATCH1` format via `scripts/make_apk_patch.py` and `AppUpdateInstaller.android.kt`) with automatic fallback to full APK download if patching fails.
+- **Check Frequency & Manual Check:** Automatic background update checks run every **6 hours** (`GitHubTtl.UPDATE_CHECK = 6.hours` in `GitHubClient.kt`). Users can also trigger an immediate uncached check from **Settings → Updates → Check for Updates** (`AppUpdateService.checkForUpdateNow()`).
 
 **Why a `.rpatch` or APK update might fail to install on a device (and how to avoid it):**
 1. **Signing Key Mismatch (Most Common):** Android refuses to install an update over an existing app if their signing certificates differ (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`).
-   - *Note:* `assembleStableDebug` generates a fresh `~/.android/debug.keystore` on each GitHub Actions runner unless a persistent signing key is configured via GitHub Actions Secrets (never commit keystores to the repo).
+   - **Fixed via GitHub Secrets (`v6.5.1+`):** `.github/workflows/rivo-extra-android.yml` decodes `RIVO_KEYSTORE_BASE64`, `RIVO_KEYSTORE_PASSWORD`, `RIVO_KEY_ALIAS`, and `RIVO_KEY_PASSWORD` from `mohamedLIOT1/ipa-apk` secrets into `rivo-extra-release.jks` + `local.properties` (`release.signing.*`), which `composeApp/build.gradle.kts` applies to both `debug` and `release` builds. Never commit `.jks` or `local.properties` to git. (Note: users upgrading from `v6.5.0` or older ephemeral-signed builds must uninstall/reinstall once onto `v6.5.1` to adopt the persistent certificate; all subsequent `.rpatch` updates will install seamlessly.)
 2. **Base APK Mismatch:** `RivoExtra-patch-<old>-to-<new>.rpatch` is computed byte-for-byte against the previous `rivo-extra-latest` APK. Never overwrite `rivo-extra-latest` with a re-built APK of the same `versionName` without bumping `version` in `composeApp/build.gradle.kts`, or devices on the older build will fail the size/byte check (and fall back to full APK download).
 3. **"Install unknown apps" Permission Disabled:** Android requires the user to grant **Install unknown apps** (`REQUEST_INSTALL_PACKAGES`) for Rivo Extra in system settings.
 4. **Version Downgrade / Equal `versionCode`:** Android rejects installing an APK with a lower `versionCode` than the installed one.

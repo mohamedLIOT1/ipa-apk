@@ -32,6 +32,23 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
+      - name: Configure Persistent Signing Keystore
+        env:
+          RIVO_KEYSTORE_BASE64: ${{ secrets.RIVO_KEYSTORE_BASE64 }}
+          RIVO_KEYSTORE_PASSWORD: ${{ secrets.RIVO_KEYSTORE_PASSWORD }}
+          RIVO_KEY_ALIAS: ${{ secrets.RIVO_KEY_ALIAS }}
+          RIVO_KEY_PASSWORD: ${{ secrets.RIVO_KEY_PASSWORD }}
+        run: |
+          if [ -n "$RIVO_KEYSTORE_BASE64" ]; then
+            echo "$RIVO_KEYSTORE_BASE64" | base64 --decode > rivo-extra-release.jks
+            {
+              echo "release.signing.storeFile=$(pwd)/rivo-extra-release.jks"
+              echo "release.signing.storePassword=$RIVO_KEYSTORE_PASSWORD"
+              echo "release.signing.keyAlias=$RIVO_KEY_ALIAS"
+              echo "release.signing.keyPassword=$RIVO_KEY_PASSWORD"
+            } >> local.properties
+          fi
+
       - name: Assemble Rivo Extra APK
         run: ./gradlew :composeApp:assembleStableDebug
 

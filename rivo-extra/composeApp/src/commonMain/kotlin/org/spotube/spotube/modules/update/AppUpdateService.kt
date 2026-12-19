@@ -64,26 +64,45 @@ class AppUpdateService(
     private val _installError = MutableStateFlow<String?>(null)
     val installError: StateFlow<String?> = _installError.asStateFlow()
 
+    private val _isChecking = MutableStateFlow(false)
+    val isChecking: StateFlow<Boolean> = _isChecking.asStateFlow()
+
+    private val _checkStatusMessage = MutableStateFlow<String?>(null)
+    val checkStatusMessage: StateFlow<String?> = _checkStatusMessage.asStateFlow()
+
     init {
         scope.launch {
-            checkForUpdate()
+            checkForUpdate(force = false)
         }
     }
 
-    private suspend fun checkForUpdate() {
+    fun checkForUpdateNow() {
+        if (_isChecking.value) return
+        scope.launch {
+            checkForUpdate(force = true)
+        }
+    }
+
+    private suspend fun checkForUpdate(force: Boolean = false) {
+        _isChecking.value = true
+        if (force) _checkStatusMessage.value = null
         try {
             // Read directly from DataStore so the check honors persisted preferences,
             // rather than the repository StateFlow's default value during startup.
             val settings = settingsRepository.getCurrentSettings()
-            if (!settings.autoCheckForUpdates) return
+            if (!force && !settings.autoCheckForUpdates) return
 
             val currentVersion = AppReleaseSelector.parseTag(AppBuildInfo.VERSION)
                 ?: return logger.w { "Ignoring update check for invalid app version: ${AppBuildInfo.VERSION}" }
 
             val releases = json.decodeFromString<List<GitHubRelease>>(
-                github.get(AppBuildInfo.RELEASES_API_URL, GitHubTtl.UPDATE_CHECK, background = true).successBody())
+                github.get(AppBuildInfo.RELEASES_API_URL, GitHubTtl.UPDATE_CHECK, force = force, background = !force).successBody())
 
-            val release = AppReleaseSelector.select(currentVersion, releases, settings.ignoredAppUpdateVersion)
+            val release = AppReleaseSelector.select(
+                currentVersion,
+                releases,
+                if (force) null else settings.ignoredAppUpdateVersion
+            )
             if (release != null) {
                 val apkAssetUrl = release.assets.firstOrNull {
                     it.name.startsWith("RivoExtra", ignoreCase = true) &&
@@ -102,9 +121,15 @@ class AppUpdateService(
                     releaseNotesMarkdown = release.body.orEmpty(),
                     downloadUrl = targetUrl,
                     patchUrl = patchAssetUrl)
+                if (force) _checkStatusMessage.value = "Update ${release.tagName} available!"
+            } else if (force) {
+                _checkStatusMessage.value = "You're up to date (${AppBuildInfo.VERSION})"
             }
         } catch (e: Exception) {
             logger.w(e) { "Failed to check for app updates" }
+            if (force) _checkStatusMessage.value = "Check failed: ${e.message ?: "Network error"}"
+        } finally {
+            _isChecking.value = false
         }
     }
 

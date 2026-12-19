@@ -18,9 +18,14 @@
 package org.spotube.spotube.modules.settings.sections
 
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import org.koin.compose.koinInject
 import org.spotube.spotube.modules.settings.SettingsViewModel
 import org.spotube.spotube.modules.settings.UserSettings
+import org.spotube.spotube.modules.settings.components.SettingCardItem
 import org.spotube.spotube.modules.settings.components.SwitchSettingCard
+import org.spotube.spotube.modules.update.AppUpdateService
 import org.spotube.spotube.resources.iconsax.Iconsax
 import org.spotube.spotube.resources.iconsax.IconsaxRefreshArrow2
 import org.jetbrains.compose.resources.stringResource
@@ -37,24 +42,47 @@ internal fun LazyListScope.updatesSection(
         settingsSectionHeader(Res.string.settings_section_updates)
     }
     settingsSectionCard(
-        items = listOf {
-            SwitchSettingCard(
-                title = stringResource(Res.string.settings_updates_auto_check_title),
-                subtitle = stringResource(Res.string.settings_updates_auto_check_subtitle),
-                icon = {
-                    SettingsItemIcon(
-                        Iconsax.IconsaxRefreshArrow2,
-                        stringResource(Res.string.settings_updates_auto_check_title)
-                    )
-                },
-                checked = settings.autoCheckForUpdates,
-                onCheckedChange = { enabled ->
-                    settingsViewModel.updateSettings {
-                        copy(autoCheckForUpdates = enabled)
+        items = listOf(
+            {
+                SwitchSettingCard(
+                    title = stringResource(Res.string.settings_updates_auto_check_title),
+                    subtitle = stringResource(Res.string.settings_updates_auto_check_subtitle),
+                    icon = {
+                        SettingsItemIcon(
+                            Iconsax.IconsaxRefreshArrow2,
+                            stringResource(Res.string.settings_updates_auto_check_title)
+                        )
+                    },
+                    checked = settings.autoCheckForUpdates,
+                    onCheckedChange = { enabled ->
+                        settingsViewModel.updateSettings {
+                            copy(autoCheckForUpdates = enabled)
+                        }
                     }
-                }
-            )
-        }
+                )
+            },
+            {
+                val appUpdateService = koinInject<AppUpdateService>()
+                val isChecking by appUpdateService.isChecking.collectAsState()
+                val checkStatus by appUpdateService.checkStatusMessage.collectAsState()
+                SettingCardItem(
+                    enabled = !isChecking,
+                    title = "Check for Updates",
+                    subtitle = when {
+                        isChecking -> "Checking GitHub releases..."
+                        !checkStatus.isNullOrBlank() -> checkStatus
+                        else -> "Tap to check for new Rivo Extra updates now"
+                    },
+                    icon = {
+                        SettingsItemIcon(
+                            Iconsax.IconsaxRefreshArrow2,
+                            "Check for Updates"
+                        )
+                    },
+                    onClick = { appUpdateService.checkForUpdateNow() }
+                )
+            }
+        )
     )
 }
 

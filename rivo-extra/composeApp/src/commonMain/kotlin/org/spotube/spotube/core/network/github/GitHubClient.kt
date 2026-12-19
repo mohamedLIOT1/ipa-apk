@@ -56,7 +56,7 @@ object GitHubTtl {
     val RELEASES = 1.hours
 
     /** Automatic update checks (app, selected theme, plugins through the host HTTP bridge). */
-    val UPDATE_CHECK = 24.hours
+    val UPDATE_CHECK = 6.hours
 
     /** Other API reads plugins make through the host HTTP bridge. */
     val PLUGIN_OTHER = 1.hours
