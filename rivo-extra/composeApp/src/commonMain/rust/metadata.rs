@@ -3,7 +3,7 @@ use lofty::error::{FileParseError, UnknownFormatError, UnsupportedTagError};
 use lofty::file::{AudioFile, FileType, TaggedFile, TaggedFileExt};
 use lofty::picture::{Picture, PictureType};
 use lofty::probe::Probe;
-use lofty::tag::{Accessor, Tag, TagExt};
+use lofty::tag::{Accessor, ItemKey, Tag, TagExt};
 use lofty::tag::items::Timestamp;
 use std::path::Path;
 
@@ -148,7 +148,7 @@ pub fn write_audio_lyrics(file_path: String, lyrics: String) -> Result<(), Audio
     }
 
     if lyrics.trim().is_empty() {
-        tag.remove_key(&ItemKey::Lyrics);
+        tag.remove_key(ItemKey::Lyrics);
     } else {
         tag.insert_text(ItemKey::Lyrics, lyrics);
     }
@@ -164,7 +164,7 @@ pub fn read_audio_lyrics(file_path: String) -> Option<String> {
     }
     let tagged_file = Probe::open(path).ok()?.read().ok()?;
     let tag = tagged_file.primary_tag().or_else(|| tagged_file.first_tag())?;
-    tag.get_string(&ItemKey::Lyrics)
+    tag.get_string(ItemKey::Lyrics)
         .map(|s| s.to_string())
         .filter(|s| !s.trim().is_empty())
 }
