@@ -598,13 +598,13 @@ class DownloadManager(
     suspend fun fetchLyricsForDownload(id: String): Boolean {
         val item = downloadsMap.value[id] ?: return false
         val track = item.track ?: return false
-        val targetFolder = settingsRepository.userSettings.first().downloadLocation.ifBlank { paths.getUserDownloadsDirPath() }
+        val targetFolder = downloadFolder.value.ifBlank { paths.getUserDownloadsDirPath() }
         if (targetFolder.startsWith("content:")) return false
         val dir = targetFolder.toPath()
         val matching = runCatching {
             if (!fileSystem.exists(dir)) null
             else fileSystem.list(dir).firstOrNull { p ->
-                p.name.startsWith(sanitizeFilename("${item.artists} - ${item.title}")) &&
+                p.name.startsWith("${item.artists} - ${item.title}".sanitizeFilename()) &&
                     !p.name.endsWith(".lrc") && !p.name.endsWith(".json")
             }
         }.getOrNull() ?: return false

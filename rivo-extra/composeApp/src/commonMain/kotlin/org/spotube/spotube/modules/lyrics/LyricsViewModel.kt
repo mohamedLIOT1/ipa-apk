@@ -172,6 +172,7 @@ class LyricsViewModel(
                 val trackId = when (entry) {
                     is QueueEntry.StreamingTrack -> entry.track.id
                     is QueueEntry.LocalTrack -> entry.url
+                    null -> null
                 }
                 if (entry is QueueEntry.StreamingTrack) {
                     val track = entry.track

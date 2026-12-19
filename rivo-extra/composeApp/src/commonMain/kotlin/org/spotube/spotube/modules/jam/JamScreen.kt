@@ -470,6 +470,7 @@ internal fun SessionPanel(
             durationSeconds = 0L,
             queueCount = 0,
             onCopyCode = onCopy,
+            onInviteInChat = {},
             onSyncAudio = onShare,
             onTogglePlay = {},
             onSkipPrev = {},

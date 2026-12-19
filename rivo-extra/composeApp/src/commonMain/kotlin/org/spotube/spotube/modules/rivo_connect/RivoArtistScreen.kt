@@ -73,12 +73,12 @@ fun RivoArtistScreen(
         if (pluginManager.selectedMetadataPlugin.value != null) {
             val matched = runCatching {
                 val results = searchRepository.searchArtists(artistName)?.items.orEmpty()
-                results.firstOrNull { it.name.equals(artistName.trim(), ignoreCase = true) }
+                results.firstOrNull { it.data.name.equals(artistName.trim(), ignoreCase = true) }
                     ?: results.firstOrNull()
             }.getOrNull()
-            if (matched != null && matched.id.isNotBlank()) {
+            if (matched != null && matched.data.id.isNotBlank()) {
                 navigationCommands.pop()
-                navigationCommands.navigateTo(Routes.Artist(matched.id))
+                navigationCommands.navigateTo(Routes.Artist(matched.data.id))
                 return@LaunchedEffect
             }
         }
