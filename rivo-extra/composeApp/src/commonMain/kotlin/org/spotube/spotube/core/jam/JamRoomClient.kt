@@ -228,7 +228,7 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
         lastIsPlaying = anchor.playing
         lastPositionSec = anchor.positionMs / 1000.0
         val current = latestQueue?.items?.getOrNull(anchor.index)
-        val sourceUrl = anchor.source?.source?.url ?: current?.url.orEmpty()
+        val sourceUrl = anchor.source?.source?.externalUri ?: current?.url.orEmpty()
         emit(
             "jam:sync_play_state",
             buildJsonObject {

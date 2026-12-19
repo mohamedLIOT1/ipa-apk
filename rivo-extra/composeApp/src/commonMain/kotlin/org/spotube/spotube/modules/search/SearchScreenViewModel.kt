@@ -563,7 +563,7 @@ class SearchScreenViewModel(
             val mapped = rivoUsers.map { u ->
                 MetadataUser(
                     id = u.resolvedId,
-                    username = u.username.ifBlank { u.name.ifBlank { "rivo_user" } },
+                    username = u.name.ifBlank { "rivo_user" },
                     displayName = u.name.ifBlank { "Rivo Listener" },
                     thumbnails = u.resolvedAvatar.takeIf { it.isNotBlank() }
                         ?.let { listOf(Thumbnail(url = it, width = 0, height = 0)) }
