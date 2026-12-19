@@ -37,7 +37,7 @@
 ---
 
 ## Building via GitHub Actions (`mohamedLIOT1/ipa-apk`)
-Both workflows automatically upload artifacts **and** publish direct `.apk` / `.ipa` files to the `rivo-extra-latest` GitHub Release:
+Both workflows automatically upload artifacts **and** publish direct `.apk` / `.ipa` files to both `rivo-extra-latest` and the versioned `rivo-extra-v<VERSION>` GitHub Release:
 ```bash
 gh workflow run rivo-extra-android.yml -R mohamedLIOT1/ipa-apk --ref main
 gh workflow run rivo-extra-ios.yml -R mohamedLIOT1/ipa-apk --ref main
@@ -47,6 +47,28 @@ To check build status:
 ```bash
 gh run list -R mohamedLIOT1/ipa-apk --limit 4
 ```
+
+---
+
+## Tagging & Release Isolation (Preventing Conflicts with Regular Rivo)
+Because `mohamedLIOT1/ipa-apk` may host releases for both regular Rivo and Rivo Extra:
+1. **Always use Rivo Extra tags:** Use `rivo-extra-v<VERSION>` (e.g. `rivo-extra-v6.4.0`) and `rivo-extra-latest`. Never use plain `v*` or `latest` for Rivo Extra.
+2. **Always prefix assets with `RivoExtra-`:** e.g. `RivoExtra-android.apk`, `RivoExtra-ios.ipa`, and `RivoExtra-patch-<old>-to-<new>.rpatch`.
+3. **Client-side guard (`AppReleaseSelector.kt` & `AppUpdateService.kt`):** Rivo Extra parses `rivo-extra-v*` SemVer tags and ignores any release whose assets do not start with `RivoExtra`.
+
+---
+
+## Binary Delta Patching (`.rpatch`) & Common Install Pitfalls
+Rivo Extra supports Android in-app binary delta updates (`RPATCH1` format via `scripts/make_apk_patch.py` and `AppUpdateInstaller.android.kt`) with automatic fallback to full APK download if patching fails.
+
+**Why a `.rpatch` or APK update might fail to install on a device (and how to avoid it):**
+1. **Signing Key Mismatch (Most Common):** Android refuses to install an update over an existing app if their signing certificates differ (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`).
+   - *Note:* `assembleStableDebug` generates a fresh `~/.android/debug.keystore` on each GitHub Actions runner unless a persistent signing key is configured via GitHub Actions Secrets (never commit keystores to the repo).
+2. **Base APK Mismatch:** `RivoExtra-patch-<old>-to-<new>.rpatch` is computed byte-for-byte against the previous `rivo-extra-latest` APK. Never overwrite `rivo-extra-latest` with a re-built APK of the same `versionName` without bumping `version` in `composeApp/build.gradle.kts`, or devices on the older build will fail the size/byte check (and fall back to full APK download).
+3. **"Install unknown apps" Permission Disabled:** Android requires the user to grant **Install unknown apps** (`REQUEST_INSTALL_PACKAGES`) for Rivo Extra in system settings.
+4. **Version Downgrade / Equal `versionCode`:** Android rejects installing an APK with a lower `versionCode` than the installed one.
+5. **Modified / Split / Cloned APK on Device:** If the installed APK was modified, cloned, or installed via split APKs, `context.applicationInfo.sourceDir` will not match the release APK bytes.
+6. **Low Storage in Cache:** Reconstructing `rivo-extra-update.apk` in `cacheDir` requires free space roughly equal to the full APK size (~170 MB).
 
 ---
 
