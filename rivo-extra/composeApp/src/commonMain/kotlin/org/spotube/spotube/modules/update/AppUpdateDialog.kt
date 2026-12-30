@@ -77,7 +77,7 @@ fun AppUpdateDialog(
                     Text(text = statusText, color = AppTheme.colors.primary)
                 }
                 if (!installError.isNullOrBlank()) {
-                    Text(text = installError, color = AppTheme.colors.error)
+                    Text(text = "$installError\nTap Update to retry.", color = AppTheme.colors.error)
                 }
             }
         }) {
