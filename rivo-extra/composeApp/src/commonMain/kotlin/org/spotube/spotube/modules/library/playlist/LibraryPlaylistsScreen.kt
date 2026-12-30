@@ -145,11 +145,11 @@ fun LibraryPlaylistsScreen(
                             loading = current is LibraryPlaylistsState.Loading,
                             loadingMore = current is LibraryPlaylistsState.Data.LoadingMore,
                             onViewportChanged = viewModel::onItemsVisible,
-                            header = { list ->
+                            header = { _ ->
                                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     LikedTracksCard(
                                         Modifier.fillMaxWidth(),
-                                        listMode = list
+                                        listMode = true
                                     )
                                     // Followed Artists circular row matching orig_lib.jpg!
                                     if (followedArtists.isNotEmpty()) {

@@ -42,16 +42,16 @@ import org.spotube.spotube.core.ui.component.RivoLogo
 import org.spotube.spotube.core.ui.component.RivoPasswordField
 import org.spotube.spotube.core.ui.theming.AppIcon
 
-internal val RivoScreenBg = Color(0xFF0A1110)
-internal val RivoHeaderBg = Color(0xFF0D1614)
-internal val RivoCardBg = Color(0xFF111917)
-internal val RivoCardInnerBg = Color(0xFF0C1412)
-internal val RivoBorder = Color(0xFF21312D)
+internal val RivoScreenBg = Color(0xFF101214)
+internal val RivoHeaderBg = Color(0xFF14171A)
+internal val RivoCardBg = Color(0xFF181C1F)
+internal val RivoCardInnerBg = Color(0xFF121518)
+internal val RivoBorder = Color(0xFF282F34)
 internal val RivoTeal = Color(0xFF17A398)
 internal val RivoTealBright = Color(0xFF1ED7B5)
 internal val RivoAmber = Color(0xFFF59E0B)
-internal val RivoInk = Color(0xFF0B1110)
-internal val RivoMuted = Color(0xFF8AA09B)
+internal val RivoInk = Color(0xFF0E1012)
+internal val RivoMuted = Color(0xFF94A3B8)
 internal val RivoDiscordBg = Color(0xFF1E1B4B)
 internal val RivoDiscordBorder = Color(0xFF4F46E5)
 internal val RivoDiscordSub = Color(0xFFC7D2FE)

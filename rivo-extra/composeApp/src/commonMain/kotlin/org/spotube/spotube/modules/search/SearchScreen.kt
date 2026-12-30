@@ -335,7 +335,10 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
             .let { if (isExpanded) it.windowInsetsPadding(WindowInsets.statusBars) else it }
     ) {
         if (!isExpanded) {
-            RivoTopBar(navigationCommands = navigationCommands)
+            RivoTopBar(
+                navigationCommands = navigationCommands,
+                isOnSearchScreen = true,
+            )
         } else {
             ApplicationMainBar(backButton = false)
         }

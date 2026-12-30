@@ -438,6 +438,7 @@ class RivoConnectService(
             if (res.status.isSuccess()) {
                 _conversations.value =
                     json.decodeFromString<RivoConversationsResponse>(res.body()).conversations
+                persistCache()
             }
         }
     }
@@ -532,9 +533,26 @@ class RivoConnectService(
         _hasMoreMessages.value = false
     }
 
+    fun markConversationReadLocally(recipientId: String) {
+        val id = recipientId.trim()
+        if (id.isBlank()) return
+        val current = _conversations.value
+        val changed = current.any { (it.user.resolvedId == id || it.user.id == id) && it.unreadCount > 0 }
+        if (!changed) return
+        _conversations.value = current.map { conv ->
+            if (conv.user.resolvedId == id || conv.user.id == id) conv.copy(unreadCount = 0)
+            else conv
+        }
+        persistCache()
+    }
+
     suspend fun loadMessages(recipientId: String, limit: Int = 25) {
         val token = settingsRepository.userSettings.first().rivoAuthToken
         if (token.isBlank()) return
+        val hadUnread = _conversations.value.any {
+            (it.user.resolvedId == recipientId || it.user.id == recipientId) && it.unreadCount > 0
+        }
+        markConversationReadLocally(recipientId)
         runCatching {
             val res = httpClientFactory.json.get("$RIVO_API_BASE/chat/$recipientId?markRead=1&limit=$limit") {
                 header(HttpHeaders.Authorization, "Bearer $token")
@@ -550,7 +568,12 @@ class RivoConnectService(
                     _hasMoreMessages.value = parsed.hasMore
                 }
                 _activeMessages.value = (existingOlder + parsed.messages).distinctBy { it.id.ifBlank { "${it.sender}-${it.createdAt}-${it.text}" } }
-                if (parsed.messages.lastOrNull()?.id != prevLastId) {
+                if (hadUnread || parsed.messages.lastOrNull()?.id != prevLastId) {
+                    runCatching {
+                        httpClientFactory.json.post("$RIVO_API_BASE/chat/$recipientId/read") {
+                            header(HttpHeaders.Authorization, "Bearer $token")
+                        }
+                    }
                     refreshConversations(token)
                 }
             }

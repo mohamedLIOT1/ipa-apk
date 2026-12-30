@@ -54,6 +54,7 @@ import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.core.rivo.RivoPlaylistDto
 import org.spotube.spotube.core.ui.component.RivoTopBar
 import org.spotube.spotube.core.ui.theming.AppIcon
+import org.spotube.spotube.core.ui.theming.appBackground
 import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
 
 @Composable
@@ -71,7 +72,7 @@ fun RivoProfileScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(RivoScreenBg)
+            .appBackground()
     ) {
         // Real Rivo Top Bar stays visible on Profile (exact match to profile_hero.jpg & profile.jpg!)
         RivoTopBar(navigationCommands = navigationCommands)
@@ -103,7 +104,7 @@ fun RivoProfileScreen(
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
                         .background(RivoCardBg)
-                        .border(1.dp, Color(0xFF1F302B), RoundedCornerShape(18.dp))
+                        .border(1.dp, RivoBorder, RoundedCornerShape(18.dp))
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                 ) {

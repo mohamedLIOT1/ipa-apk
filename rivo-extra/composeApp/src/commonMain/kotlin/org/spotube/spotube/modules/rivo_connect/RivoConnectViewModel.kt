@@ -229,6 +229,7 @@ class RivoConnectViewModel(
     fun openChat(user: RivoUserDto) {
         activeChatUser.value = user
         service.clearActiveMessages()
+        service.markConversationReadLocally(user.resolvedId)
         chatPollJob?.cancel()
         chatPollJob = viewModelScope.launch {
             while (isActive) {
@@ -236,6 +237,10 @@ class RivoConnectViewModel(
                 delay(5000)
             }
         }
+    }
+
+    fun refreshConversations() {
+        viewModelScope.launch { service.refreshConversations() }
     }
 
     fun loadOlderMessages() {

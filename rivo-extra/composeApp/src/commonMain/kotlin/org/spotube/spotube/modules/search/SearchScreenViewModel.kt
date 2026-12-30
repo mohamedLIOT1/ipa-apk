@@ -37,6 +37,7 @@ import org.spotube.spotube.core.di.injectLogger
 import org.koin.core.component.KoinComponent
 import org.spotube.spotube.modules.library.LibraryRepository
 import org.spotube.spotube.modules.saved_tracks.SavedTracksRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -147,8 +148,20 @@ class SearchScreenViewModel(
     fun onQueryChange(query: String) {
         _state.value = _state.value.copy(query = query)
         queryJob?.cancel()
+        if (query.trim().length < 2) {
+            if (query.isBlank()) {
+                _state.value = _state.value.copy(
+                    tracks = SearchPagedState(),
+                    albums = SearchPagedState(),
+                    artists = SearchPagedState(),
+                    playlists = SearchPagedState(),
+                    users = SearchPagedState())
+            }
+            return
+        }
         queryJob = viewModelScope.launch {
             delay(QUERY_DEBOUNCE_MS)
+            if (_state.value.isLoadingSearchTypes || _state.value.selectedSearchType == null) return@launch
             saveRecentSearch(query)
             refreshCurrentSelection(reset = true)
         }
@@ -364,6 +377,7 @@ class SearchScreenViewModel(
                         hasNextPage = false,
                         isLoading = false))
             }.onFailure {
+                if (it is CancellationException) throw it
                 val message = it.message ?: getString(Res.string.search_error_search)
                 _state.value = _state.value.copy(
                     tracks = SearchPagedState(isLoading = false, error = message),

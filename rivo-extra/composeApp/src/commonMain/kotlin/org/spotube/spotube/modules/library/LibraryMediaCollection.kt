@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -21,6 +22,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.composeunstyled.currentWindowWidthBreakpoint
+import org.spotube.millennium.adaptive.WindowBreakpoints
 import org.spotube.spotube.core.ui.misc.SkeletonTree
 import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -42,7 +45,8 @@ internal fun <T> LibraryMediaCollection(
     val gridState = rememberLazyGridState()
     val listState = rememberLazyListState()
     val reportViewport by rememberUpdatedState(onViewportChanged)
-    val padding = PaddingValues(top = 6.dp, bottom = LocalAppShellBottomInset.current + 12.dp)
+    val isCompact = currentWindowWidthBreakpoint() isBelow WindowBreakpoints.Expanded
+    val padding = PaddingValues(top = 6.dp, bottom = LocalAppShellBottomInset.current + 14.dp)
     LaunchedEffect(viewMode, gridState, listState) {
         val positions = if (viewMode == LibraryViewMode.List) snapshotFlow {
             listState.layoutInfo.let { it.visibleItemsInfo.lastOrNull()?.index to it.totalItemsCount }
@@ -64,16 +68,27 @@ internal fun <T> LibraryMediaCollection(
             }
         }
     } else {
+        val columns = if (isCompact) GridCells.Fixed(2) else GridCells.Adaptive(160.dp)
         LazyVerticalGrid(
-            GridCells.Adaptive(160.dp), modifier.fillMaxSize(), state = gridState,
-            contentPadding = padding, horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            columns = columns,
+            modifier = modifier.fillMaxSize(),
+            state = gridState,
+            contentPadding = padding,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (loading) items(8) { SkeletonTree(true) { skeleton(false) } }
             else {
-                if (header != null) item(key = "library_header") { header(false) }
+                if (header != null) {
+                    item(
+                        key = "library_header",
+                        span = { GridItemSpan(maxLineSpan) }
+                    ) {
+                        header(false)
+                    }
+                }
                 itemsWithUniqueKeys(items, id = itemKey, keyPrefix = "media:") { itemContent(it, false) }
-                if (loadingMore) items(4) { SkeletonTree(true) { skeleton(false) } }
+                if (loadingMore) items(if (isCompact) 2 else 4) { SkeletonTree(true) { skeleton(false) } }
             }
         }
     }

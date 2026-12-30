@@ -64,9 +64,9 @@ fun RivoDirectMessagesScreen(
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
 
-    LaunchedEffect(Unit) {
-        if (state.isLoggedIn && state.conversations.isEmpty()) {
-            viewModel.refresh()
+    LaunchedEffect(state.isLoggedIn) {
+        if (state.isLoggedIn) {
+            viewModel.refreshConversations()
         }
     }
 
