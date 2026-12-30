@@ -2,6 +2,9 @@ name: Build Rivo Extra Android (.apk)
 
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - 'build-rivo-extra-v*'
 
 permissions:
   contents: write

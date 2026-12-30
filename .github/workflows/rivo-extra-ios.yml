@@ -2,6 +2,9 @@ name: Build Rivo Extra iOS (.ipa)
 
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - 'build-rivo-extra-v*'
 
 permissions:
   contents: write
