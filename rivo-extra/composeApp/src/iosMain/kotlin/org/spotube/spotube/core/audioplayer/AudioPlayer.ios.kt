@@ -17,6 +17,11 @@
 
 package org.spotube.spotube.core.audioplayer
 
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.isSuccess
+import io.ktor.utils.io.readRemaining
+import kotlinx.io.readByteArray
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +38,7 @@ import kotlinx.coroutines.sync.withLock
 import okio.Path.Companion.toPath
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
+import org.spotube.spotube.core.network.HttpClientFactory
 import org.spotube.spotube.core.audioplayer.crossfade.CrossfadeSupport
 import org.spotube.spotube.core.audioplayer.output.AudioOutputControl
 import org.spotube.spotube.core.audioplayer.output.IosAudioOutputs
@@ -75,7 +81,21 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
     private val positionClock = EngineClock()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lock = Mutex()
-    private val mediaSession = IosMediaSession()
+    private val httpClientFactory: HttpClientFactory by inject()
+    private val mediaSession = IosMediaSession(
+        fetchRemoteArtworkBytes = { url ->
+            val maxBytes = 4L * 1024 * 1024
+            httpClientFactory.default.prepareGet(url).execute { response ->
+                if (!response.status.isSuccess()) return@execute null
+                val packet = response.bodyAsChannel().readRemaining(maxBytes + 1)
+                try {
+                    packet.readByteArray().takeIf { it.size <= maxBytes }
+                } finally {
+                    packet.close()
+                }
+            }
+        }
+    )
     private val settings: SettingsRepository by inject()
 
     private var disposed = false

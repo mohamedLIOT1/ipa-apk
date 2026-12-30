@@ -23,6 +23,12 @@ import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryPlayback
 import platform.AVFAudio.AVAudioSessionModeDefault
@@ -31,8 +37,6 @@ import platform.Foundation.NSData
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSNumber
 import platform.Foundation.NSOperationQueue
-import platform.Foundation.NSURL
-import platform.Foundation.NSURLSession
 import platform.Foundation.create
 import platform.MediaPlayer.MPChangePlaybackPositionCommandEvent
 import platform.MediaPlayer.MPMediaItemArtwork
@@ -52,10 +56,13 @@ import platform.UIKit.UIImage
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 
-internal class IosMediaSession {
+internal class IosMediaSession(
+    private val fetchRemoteArtworkBytes: (suspend (String) -> ByteArray?)? = null,
+) {
     private val audioSession = AVAudioSession.sharedInstance()
     private val nowPlayingInfoCenter = MPNowPlayingInfoCenter.defaultCenter()
     private val remoteCommandCenter = MPRemoteCommandCenter.sharedCommandCenter()
+    private val artworkScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private var configured = false
     private val notificationCenter = NSNotificationCenter.defaultCenter()
@@ -71,6 +78,7 @@ internal class IosMediaSession {
     private var pendingArtworkKey: String? = null
     private var lastArtwork: MPMediaItemArtwork? = null
     private var lastInfo: MutableMap<Any?, Any?>? = null
+    private var artworkJob: Job? = null
 
     fun configure(
         onPlay: () -> Unit,
@@ -165,14 +173,13 @@ internal class IosMediaSession {
     }
 
     private fun fetchRemoteArtwork(key: String, urlString: String) {
+        val fetcher = fetchRemoteArtworkBytes ?: return
         if (pendingArtworkKey == key) return
-        val url = NSURL.URLWithString(urlString) ?: return
         pendingArtworkKey = key
-        NSURLSession.sharedSession.dataTaskWithURL(url, completionHandler = { data, _, _ ->
-            val image = data?.let { UIImage(data = it) }
-            val artwork = image?.let { img ->
-                MPMediaItemArtwork(boundsSize = img.size) { _ -> img }
-            }
+        artworkJob?.cancel()
+        artworkJob = artworkScope.launch {
+            val bytes = runCatching { fetcher(urlString) }.getOrNull()
+            val artwork = bytes?.toArtwork()
             dispatch_async(dispatch_get_main_queue()) {
                 if (pendingArtworkKey == key) pendingArtworkKey = null
                 if (lastArtworkKey == key && artwork != null) {
@@ -183,7 +190,7 @@ internal class IosMediaSession {
                     nowPlayingInfoCenter.nowPlayingInfo = updated
                 }
             }
-        }).resume()
+        }
     }
 
     private fun ByteArray.toArtwork(): MPMediaItemArtwork? {
@@ -200,6 +207,8 @@ internal class IosMediaSession {
         pendingArtworkKey = null
         lastArtwork = null
         lastInfo = null
+        artworkJob?.cancel()
+        artworkJob = null
         dispatch_async(dispatch_get_main_queue()) {
             nowPlayingInfoCenter.nowPlayingInfo = null
         }
