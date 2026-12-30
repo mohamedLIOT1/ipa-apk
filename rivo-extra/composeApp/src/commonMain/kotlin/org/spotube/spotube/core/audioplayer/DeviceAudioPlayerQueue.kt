@@ -20,6 +20,7 @@ package org.spotube.spotube.core.audioplayer
 import org.spotube.plugin_interfaces.plugin_apis.audio.StreamProtocol
 import org.spotube.spotube.core.di.injectLogger
 import org.spotube.spotube.modules.blacklist.BlacklistRepository
+import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaCacheRepository
 import org.spotube.spotube.modules.plugin.PluginProvider
 import org.spotube.spotube.modules.settings.SettingsProvider
@@ -433,19 +434,32 @@ class DeviceAudioPlayerQueue(
     /** Local covers aren't persisted with the queue; look them up in the local media index. */
     private suspend fun withLocalCovers(entries: List<QueueEntry>): List<QueueEntry> {
         if (entries.none { it is QueueEntry.LocalTrack }) return entries
-        val covers = runCatching {
-            get<LocalMediaCacheRepository>().cacheFlow.first().folders
-                .flatMap { it.tracks }
-                .mapNotNull { track -> track.coverBytes?.let { track.path to it } }
-                .toMap()
+        val allTracks = runCatching {
+            get<LocalMediaCacheRepository>().cacheFlow.first().folders.flatMap { it.tracks }
         }.getOrElse {
             logger.w(it) { "Couldn't read local media index for queue covers" }
-            emptyMap()
+            emptyList()
         }
-        if (covers.isEmpty()) return entries
+        val coversByPath = allTracks.mapNotNull { track ->
+            track.coverBytes?.takeIf { it.isNotEmpty() }?.let { track.path to it }
+        }.toMap()
+        val coversByName = allTracks.mapNotNull { track ->
+            val bytes = track.coverBytes?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+            val name = (track.browserPath ?: track.path)
+                .substringAfterLast('/').substringAfterLast('\\').lowercase()
+            if (name.isBlank()) null else name to bytes
+        }.toMap()
+        val downloadsByPath = runCatching {
+            get<DownloadManager>().downloadsFlow.value
+                .filter { !it.savedPath.isNullOrBlank() && it.coverBytes?.isNotEmpty() == true }
+                .associate { it.savedPath!! to it.coverBytes!! }
+        }.getOrDefault(emptyMap())
+        if (coversByPath.isEmpty() && coversByName.isEmpty() && downloadsByPath.isEmpty()) return entries
         return entries.map { entry ->
             if (entry is QueueEntry.LocalTrack && entry.coverBytes == null) {
-                covers[entry.url]?.let { entry.copy(coverBytes = it) } ?: entry
+                val baseName = entry.url.substringAfterLast('/').substringAfterLast('\\').lowercase()
+                val found = coversByPath[entry.url] ?: downloadsByPath[entry.url] ?: coversByName[baseName]
+                found?.let { entry.copy(coverBytes = it) } ?: entry
             } else entry
         }
     }
@@ -515,6 +529,27 @@ class DeviceAudioPlayerQueue(
     private suspend fun QueueEntry.toMediaItem(): MediaItem? {
         return when (this) {
             is QueueEntry.StreamingTrack -> {
+                // Prefer the local downloaded copy even when online — faster start, zero data usage,
+                // and guaranteed embedded artwork!
+                val localMatch = runCatching {
+                    get<DownloadManager>().findLocalDownload(
+                        trackId = track.id,
+                        title = track.title,
+                        artists = track.artists.map { it.name },
+                    )
+                }.getOrNull()
+                if (localMatch != null && !localMatch.savedPath.isNullOrBlank()) {
+                    logger.i { "Playing '${track.title}' from local download: ${localMatch.savedPath}" }
+                    return MediaItem(
+                        title = track.title,
+                        artist = track.artists.joinToString(", ") { artist -> artist.name },
+                        album = track.album?.title.orEmpty().ifBlank { localMatch.album.orEmpty() },
+                        duration = (if (track.durationMs > 0L) track.durationMs else localMatch.durationMs).milliseconds,
+                        coverURL = artworkUrl.orEmpty().ifBlank { localMatch.artworkUrl.orEmpty() },
+                        url = localMatch.savedPath,
+                        coverBytes = localMatch.coverBytes?.takeIf { it.isNotEmpty() },
+                    )
+                }
                 val resolvedUrl = url.ifBlank { buildStreamingUrl(track.id, protocol) }
                 if (resolvedUrl.isBlank()) return null
                 MediaItem(

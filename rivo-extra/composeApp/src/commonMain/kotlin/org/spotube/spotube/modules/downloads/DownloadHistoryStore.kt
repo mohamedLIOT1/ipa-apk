@@ -14,7 +14,9 @@ import okio.FileSystem
 import okio.Path.Companion.toPath
 import okio.SYSTEM
 import org.spotube.spotube.core.paths.Paths
+import org.spotube.spotube.modules.library.local.encodeLocalCoverThumbnail
 import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaFolder
+import org.spotube.spotube.modules.library.local_tracks.media.LocalMediaTrack
 import org.spotube.spotube.modules.library.local_tracks.media.playableMusicExtensions
 
 @Serializable
@@ -27,6 +29,8 @@ internal data class PersistedDownloadEntry(
     val artworkUrl: String? = null,
     val durationMs: Long = 0L,
     val completedAtMs: Long = 0L,
+    val trackId: String? = null,
+    val localCoverPath: String? = null,
 )
 
 internal class DownloadHistoryStore(
@@ -41,6 +45,40 @@ internal class DownloadHistoryStore(
 
     private fun manifestPath() =
         "${paths.getApplicationDataDirPath()}/rivo_downloads_history.json".toPath()
+
+    private fun coversDirPath() =
+        "${paths.getApplicationDataDirPath()}/download_covers".toPath()
+
+    suspend fun saveCoverThumbnail(id: String, rawBytes: ByteArray): String? = withContext(Dispatchers.IO) {
+        if (rawBytes.isEmpty()) return@withContext null
+        runCatching {
+            val thumbnail = runCatching { encodeLocalCoverThumbnail(rawBytes) }.getOrNull()
+                ?: rawBytes.takeIf { it.size <= 350_000 }
+                ?: return@withContext null
+            val dir = coversDirPath()
+            fileSystem.createDirectories(dir)
+            val file = dir / "cover_${id.hashCode().toUInt()}.jpg"
+            fileSystem.write(file) { write(thumbnail) }
+            file.toString()
+        }.getOrNull()
+    }
+
+    suspend fun deleteCoverFile(localCoverPath: String?) = withContext(Dispatchers.IO) {
+        val raw = localCoverPath?.takeIf { it.isNotBlank() } ?: return@withContext
+        runCatching {
+            val p = raw.toPath()
+            if (fileSystem.exists(p)) fileSystem.delete(p)
+        }
+    }
+
+    private fun readCoverBytes(localCoverPath: String?): ByteArray? {
+        val raw = localCoverPath?.takeIf { it.isNotBlank() } ?: return null
+        return runCatching {
+            val p = raw.toPath()
+            if (fileSystem.exists(p)) fileSystem.read(p) { readByteArray() }.takeIf { it.isNotEmpty() }
+            else null
+        }.getOrNull()
+    }
 
     suspend fun loadPersisted(): List<PersistedDownloadEntry> = withContext(Dispatchers.IO) {
         val path = manifestPath()
@@ -81,22 +119,49 @@ internal class DownloadHistoryStore(
         val byPath = linkedMapOf<String, DownloadItem>()
         val knownNames = hashSetOf<String>()
 
+        // Build lookup from local media index so old & disk-scanned downloads get embedded artwork + album!
+        val indexedByPath = hashMapOf<String, LocalMediaTrack>()
+        val indexedByName = hashMapOf<String, LocalMediaTrack>()
+        for (folder in indexedFolders) {
+            for (track in folder.tracks) {
+                indexedByPath[track.path] = track
+                track.browserPath?.let { indexedByPath[it] = track }
+                val baseName = (track.browserPath ?: track.path)
+                    .substringAfterLast('/').substringAfterLast('\\').lowercase()
+                if (baseName.isNotBlank() && baseName !in indexedByName) {
+                    indexedByName[baseName] = track
+                }
+            }
+        }
+
+        fun resolveIndexed(savedPath: String): LocalMediaTrack? {
+            indexedByPath[savedPath]?.let { return it }
+            val name = savedPath.substringAfterLast('/').substringAfterLast('\\').lowercase()
+            return indexedByName[name]
+        }
+
         knownEntries
             .sortedByDescending { it.completedAtMs }
             .forEach { entry ->
                 val exists = entry.savedPath.startsWith("content:") ||
                     runCatching { fileSystem.exists(entry.savedPath.toPath()) }.getOrDefault(false)
                 if (!exists) return@forEach
+                val indexed = resolveIndexed(entry.savedPath)
+                val coverBytes = readCoverBytes(entry.localCoverPath)
+                    ?: indexed?.coverBytes?.takeIf { it.isNotEmpty() }
                 val item = DownloadItem(
                     id = entry.id,
                     title = entry.title,
                     artists = entry.artists,
-                    album = entry.album,
+                    album = entry.album?.takeIf { it.isNotBlank() } ?: indexed?.album,
                     status = DownloadStatus.Completed,
                     progress = 1f,
                     savedPath = entry.savedPath,
                     artworkUrl = entry.artworkUrl,
-                    durationMs = entry.durationMs,
+                    durationMs = if (entry.durationMs > 0L) entry.durationMs else (indexed?.durationMs ?: 0L),
+                    trackId = entry.trackId,
+                    localCoverPath = entry.localCoverPath,
+                    coverBytes = coverBytes,
                 )
                 byPath[entry.savedPath] = item
                 knownNames += entry.savedPath.substringAfterLast('/').substringAfterLast('\\').lowercase()
@@ -133,17 +198,20 @@ internal class DownloadHistoryStore(
                 val meta = runCatching { fileSystem.metadataOrNull(file) }.getOrNull()
                 if (meta == null || meta.isDirectory || (meta.size ?: 0L) <= 0L) continue
 
-                val (artist, title) = parseArtistAndTitle(name)
+                val indexed = resolveIndexed(fullPath)
+                val (parsedArtist, parsedTitle) = parseArtistAndTitle(name)
                 byPath[fullPath] = DownloadItem(
                     id = "disk_${fullPath.hashCode()}",
-                    title = title,
-                    artists = artist,
-                    album = null,
+                    title = indexed?.name?.takeIf { it.isNotBlank() } ?: parsedTitle,
+                    artists = indexed?.artists?.joinToString(", ")?.takeIf { it.isNotBlank() } ?: parsedArtist,
+                    album = indexed?.album,
                     status = DownloadStatus.Completed,
                     progress = 1f,
                     totalBytes = meta.size ?: 0L,
                     downloadedBytes = meta.size ?: 0L,
                     savedPath = fullPath,
+                    durationMs = indexed?.durationMs ?: 0L,
+                    coverBytes = indexed?.coverBytes?.takeIf { it.isNotEmpty() },
                 )
                 knownNames += name.lowercase()
             }
@@ -170,7 +238,6 @@ internal class DownloadHistoryStore(
                     .substringAfterLast('/').substringAfterLast('\\').lowercase()
                 if (track.browserPath != null && track.browserPath in byPath) continue
                 if (browserName.isNotBlank() && browserName in knownNames) continue
-                // Skip filesystem paths that were deleted since last index
                 if (!path.startsWith("content:") &&
                     !runCatching { fileSystem.exists(path.toPath()) }.getOrDefault(false)
                 ) continue
@@ -184,6 +251,7 @@ internal class DownloadHistoryStore(
                     progress = 1f,
                     savedPath = path,
                     durationMs = track.durationMs,
+                    coverBytes = track.coverBytes?.takeIf { it.isNotEmpty() },
                 )
                 if (browserName.isNotBlank()) knownNames += browserName
             }

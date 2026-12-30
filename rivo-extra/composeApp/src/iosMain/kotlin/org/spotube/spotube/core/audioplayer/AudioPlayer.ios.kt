@@ -172,7 +172,7 @@ actual class AudioPlayer actual constructor(context: Any) : AudioPlayerInterface
         mediaSession.configure(
             onPlay = { scope.launch { play() } },
             onPause = { scope.launch { pause() } },
-            onSeek = { seconds -> scope.launch { seekTo(seconds.milliseconds) } },
+            onSeek = { seconds -> scope.launch { seekTo((seconds * 1000.0).toLong().milliseconds) } },
             onNext = { scope.launch { skipToNext() } },
             onPrevious = { scope.launch { skipToPrevious() } })
     }

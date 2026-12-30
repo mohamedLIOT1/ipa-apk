@@ -266,9 +266,9 @@ private fun HomeContent(
 
             is HomeScreenState.Error -> {
                 item {
-                    ErrorDisplay(
-                        errorMessage = state.message,
-                        onRetry = onRetry
+                    OfflineHomeSection(
+                        onRetry = onRetry,
+                        navigationCommands = koinInject(),
                     )
                 }
             }

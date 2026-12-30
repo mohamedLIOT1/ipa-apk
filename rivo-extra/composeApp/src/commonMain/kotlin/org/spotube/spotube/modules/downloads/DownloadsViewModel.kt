@@ -22,6 +22,7 @@ import androidx.lifecycle.viewModelScope
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
+import org.spotube.spotube.modules.library.local.LocalPlaylistRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -44,6 +45,8 @@ data class DownloadRowUiState(
     val localPath: String? = null,
     val durationMs: Long = 0L,
     val canFetchLyrics: Boolean = false,
+    val coverBytes: ByteArray? = null,
+    val localCoverPath: String? = null,
 )
 
 data class DownloadsUiState(
@@ -81,6 +84,8 @@ internal fun downloadsUiState(items: List<DownloadItem>, folder: String = ""): D
                 localPath = item.savedPath,
                 durationMs = item.track?.durationMs ?: item.durationMs,
                 canFetchLyrics = item.status == DownloadStatus.Completed && item.track != null,
+                coverBytes = item.coverBytes?.takeIf { it.isNotEmpty() },
+                localCoverPath = item.localCoverPath,
             )
         },
         activeCount = items.count { it.status == DownloadStatus.Downloading || it.status == DownloadStatus.Queued },
@@ -93,6 +98,7 @@ internal fun downloadsUiState(items: List<DownloadItem>, folder: String = ""): D
 class DownloadsViewModel(
     private val downloadManager: DownloadManager,
     private val audioPlayerQueue: AudioPlayerQueue,
+    private val localPlaylistRepository: LocalPlaylistRepository,
 ) : ViewModel() {
     val downloads: StateFlow<List<DownloadItem>> = downloadManager.downloadsFlow.stateIn(
         viewModelScope,
@@ -125,6 +131,7 @@ class DownloadsViewModel(
                         artists = row.artists.split(',').map(String::trim).filter(String::isNotBlank),
                         duration = row.durationMs,
                         album = row.album,
+                        coverBytes = row.coverBytes,
                         url = requireNotNull(row.localPath),
                     )
                 },
@@ -132,6 +139,29 @@ class DownloadsViewModel(
                 startPosition = startIndex,
                 collectionEntry = null,
             )
+        }
+    }
+
+    fun addTrackToPlaylist(playlistId: String, trackPath: String) {
+        viewModelScope.launch {
+            localPlaylistRepository.addTracks(playlistId, listOf(trackPath))
+        }
+    }
+
+    fun createPlaylistWithTrack(name: String, trackPath: String?) {
+        val trimmed = name.trim()
+        if (trimmed.isBlank()) return
+        viewModelScope.launch {
+            localPlaylistRepository.create(
+                name = trimmed,
+                trackPaths = if (!trackPath.isNullOrBlank()) listOf(trackPath) else emptyList()
+            )
+        }
+    }
+
+    fun deleteLocalPlaylist(playlistId: String) {
+        viewModelScope.launch {
+            localPlaylistRepository.delete(playlistId)
         }
     }
 

@@ -15,21 +15,30 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-@file:OptIn(ExperimentalForeignApi::class)
+@file:OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
 
 package org.spotube.spotube.core.audioplayer
 
+import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.addressOf
+import kotlinx.cinterop.usePinned
 import platform.AVFAudio.AVAudioSession
 import platform.AVFAudio.AVAudioSessionCategoryPlayback
 import platform.AVFAudio.AVAudioSessionModeDefault
 import platform.AVFAudio.setActive
+import platform.Foundation.NSData
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSNumber
 import platform.Foundation.NSOperationQueue
+import platform.Foundation.NSURL
+import platform.Foundation.NSURLSession
+import platform.Foundation.create
 import platform.MediaPlayer.MPChangePlaybackPositionCommandEvent
+import platform.MediaPlayer.MPMediaItemArtwork
 import platform.MediaPlayer.MPMediaItemPropertyAlbumTitle
 import platform.MediaPlayer.MPMediaItemPropertyArtist
+import platform.MediaPlayer.MPMediaItemPropertyArtwork
 import platform.MediaPlayer.MPMediaItemPropertyPlaybackDuration
 import platform.MediaPlayer.MPMediaItemPropertyTitle
 import platform.MediaPlayer.MPNowPlayingInfoCenter
@@ -39,6 +48,9 @@ import platform.MediaPlayer.MPRemoteCommand
 import platform.MediaPlayer.MPRemoteCommandCenter
 import platform.MediaPlayer.MPRemoteCommandHandlerStatusCommandFailed
 import platform.MediaPlayer.MPRemoteCommandHandlerStatusSuccess
+import platform.UIKit.UIImage
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
 
 internal class IosMediaSession {
     private val audioSession = AVAudioSession.sharedInstance()
@@ -54,6 +66,11 @@ internal class IosMediaSession {
     private var onSeek: ((Double) -> Unit)? = null
     private var onNext: (() -> Unit)? = null
     private var onPrevious: (() -> Unit)? = null
+
+    private var lastArtworkKey: String? = null
+    private var pendingArtworkKey: String? = null
+    private var lastArtwork: MPMediaItemArtwork? = null
+    private var lastInfo: MutableMap<Any?, Any?>? = null
 
     fun configure(
         onPlay: () -> Unit,
@@ -95,11 +112,38 @@ internal class IosMediaSession {
         isPlaying: Boolean
     ) {
         if (item == null) {
-            nowPlayingInfoCenter.nowPlayingInfo = null
+            lastArtworkKey = null
+            pendingArtworkKey = null
+            lastArtwork = null
+            lastInfo = null
+            dispatch_async(dispatch_get_main_queue()) {
+                nowPlayingInfoCenter.nowPlayingInfo = null
+            }
             return
         }
 
-        val info = buildMap<Any?, Any?> {
+        val bytes = item.coverBytes?.takeIf { it.isNotEmpty() }
+        val urlString = item.coverURL.takeIf { it.isNotBlank() }
+        val artworkKey = when {
+            bytes != null -> "bytes:${item.url}:${bytes.size}"
+            urlString != null -> "url:$urlString"
+            else -> null
+        }
+
+        if (artworkKey != lastArtworkKey) {
+            lastArtworkKey = artworkKey
+            lastArtwork = null
+            if (bytes != null) {
+                lastArtwork = bytes.toArtwork()
+                pendingArtworkKey = null
+            } else if (urlString != null) {
+                fetchRemoteArtwork(artworkKey!!, urlString)
+            } else {
+                pendingArtworkKey = null
+            }
+        }
+
+        val info = mutableMapOf<Any?, Any?>().apply {
             put(MPMediaItemPropertyTitle, item.title)
             put(MPMediaItemPropertyArtist, item.artist)
             item.album.takeIf { it.isNotBlank() }?.let {
@@ -112,12 +156,53 @@ internal class IosMediaSession {
                 put(MPNowPlayingInfoPropertyElapsedPlaybackTime, positionSeconds)
             }
             put(MPNowPlayingInfoPropertyPlaybackRate, if (isPlaying) 1.0 else 0.0)
+            lastArtwork?.let { put(MPMediaItemPropertyArtwork, it) }
         }
-        nowPlayingInfoCenter.nowPlayingInfo = info
+        lastInfo = info
+        dispatch_async(dispatch_get_main_queue()) {
+            nowPlayingInfoCenter.nowPlayingInfo = info
+        }
+    }
+
+    private fun fetchRemoteArtwork(key: String, urlString: String) {
+        if (pendingArtworkKey == key) return
+        val url = NSURL.URLWithString(urlString) ?: return
+        pendingArtworkKey = key
+        NSURLSession.sharedSession.dataTaskWithURL(url, completionHandler = { data, _, _ ->
+            val image = data?.let { UIImage(data = it) }
+            val artwork = image?.let { img ->
+                MPMediaItemArtwork(boundsSize = img.size) { _ -> img }
+            }
+            dispatch_async(dispatch_get_main_queue()) {
+                if (pendingArtworkKey == key) pendingArtworkKey = null
+                if (lastArtworkKey == key && artwork != null) {
+                    lastArtwork = artwork
+                    val updated = lastInfo?.toMutableMap() ?: return@dispatch_async
+                    updated[MPMediaItemPropertyArtwork] = artwork
+                    lastInfo = updated
+                    nowPlayingInfoCenter.nowPlayingInfo = updated
+                }
+            }
+        }).resume()
+    }
+
+    private fun ByteArray.toArtwork(): MPMediaItemArtwork? {
+        if (isEmpty()) return null
+        val nsData = usePinned { pinned ->
+            NSData.create(bytes = pinned.addressOf(0), length = size.toULong())
+        }
+        val image = UIImage(data = nsData) ?: return null
+        return MPMediaItemArtwork(boundsSize = image.size) { _ -> image }
     }
 
     fun clear() {
-        nowPlayingInfoCenter.nowPlayingInfo = null
+        lastArtworkKey = null
+        pendingArtworkKey = null
+        lastArtwork = null
+        lastInfo = null
+        dispatch_async(dispatch_get_main_queue()) {
+            nowPlayingInfoCenter.nowPlayingInfo = null
+        }
         notificationTokens.forEach { notificationCenter.removeObserver(it) }
         notificationTokens.clear()
         remoteCommandTokens.forEach { (command, token) -> command.removeTarget(token) }

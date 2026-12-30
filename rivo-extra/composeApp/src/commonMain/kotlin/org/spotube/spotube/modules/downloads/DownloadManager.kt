@@ -90,7 +90,10 @@ data class DownloadItem(
     val track: MetadataTrack? = null,
     val savedPath: String? = null,
     val artworkUrl: String? = null,
-    val durationMs: Long = 0L)
+    val durationMs: Long = 0L,
+    val trackId: String? = null,
+    val localCoverPath: String? = null,
+    val coverBytes: ByteArray? = null)
 
 sealed interface DownloadStatus {
     data object Queued : DownloadStatus
@@ -200,7 +203,40 @@ class DownloadManager(
         }
     }
 
-    private fun recordCompletedDownload(item: DownloadItem, savedLocation: String) {
+    fun findLocalDownload(trackId: String, title: String, artists: List<String>): DownloadItem? {
+        val candidates = downloadsFlow.value.filter {
+            it.status == DownloadStatus.Completed && !it.savedPath.isNullOrBlank()
+        }
+        if (candidates.isEmpty()) return null
+
+        fun existsOnDisk(path: String): Boolean =
+            path.startsWith("content:") || runCatching { fileSystem.exists(path.toPath()) }.getOrDefault(false)
+
+        if (trackId.isNotBlank()) {
+            candidates.firstOrNull { item ->
+                (item.trackId == trackId || item.track?.id == trackId) &&
+                    item.savedPath?.let(::existsOnDisk) == true
+            }?.let { return it }
+        }
+
+        val normTitle = title.normalizeMatchKey()
+        if (normTitle.isBlank()) return null
+        val primaryArtist = artists.firstOrNull()?.normalizeMatchKey().orEmpty()
+        return candidates.firstOrNull { item ->
+            val path = item.savedPath ?: return@firstOrNull false
+            if (!existsOnDisk(path)) return@firstOrNull false
+            val itemTitle = item.title.normalizeMatchKey()
+            if (itemTitle != normTitle) return@firstOrNull false
+            if (primaryArtist.isBlank()) true
+            else item.artists.normalizeMatchKey().contains(primaryArtist) ||
+                primaryArtist.contains(item.artists.substringBefore(',').normalizeMatchKey())
+        }
+    }
+
+    private fun String.normalizeMatchKey(): String =
+        lowercase().replace(Regex("[^a-z0-9\\u0600-\\u06FF]+"), " ").trim()
+
+    private fun recordCompletedDownload(item: DownloadItem, savedLocation: String, localCoverPath: String?) {
         val artwork = (item.track?.album?.thumbnails ?: item.track?.thumbnails)
             ?.firstOrNull()?.url?.takeIf { it.isNotBlank() } ?: item.artworkUrl
         val entry = PersistedDownloadEntry(
@@ -212,6 +248,8 @@ class DownloadManager(
             artworkUrl = artwork,
             durationMs = item.track?.durationMs ?: item.durationMs,
             completedAtMs = Clock.System.now().toEpochMilliseconds(),
+            trackId = item.track?.id ?: item.trackId,
+            localCoverPath = localCoverPath ?: item.localCoverPath,
         )
         val updated = (listOf(entry) + persistedEntries.value.filterNot {
             it.id == entry.id || it.savedPath == entry.savedPath
@@ -237,7 +275,8 @@ class DownloadManager(
             album = track.album?.title,
             track = track,
             artworkUrl = (track.album?.thumbnails ?: track.thumbnails)?.firstOrNull()?.url?.takeIf { it.isNotBlank() },
-            durationMs = track.durationMs)
+            durationMs = track.durationMs,
+            trackId = track.id)
 
         downloadsMap.update { it + (id to item) }
         val settings = settingsRepository.userSettings.value
@@ -282,6 +321,7 @@ class DownloadManager(
     fun remove(id: String) {
         val target = downloadsMap.value[id] ?: savedDownloads.value.firstOrNull { it.id == id }
         val savedPath = target?.savedPath
+        val coverPath = target?.localCoverPath
         cancel(id)
         downloadsMap.update { it - id }
         savedDownloads.update { list -> list.filterNot { it.id == id || (savedPath != null && it.savedPath == savedPath) } }
@@ -290,6 +330,7 @@ class DownloadManager(
             persistedEntries.value = updated
             scope.launch {
                 deleteSavedDownloadFile(savedPath)
+                historyStore.deleteCoverFile(coverPath)
                 historyStore.savePersisted(updated)
                 localMediaLibraryCoordinator.scheduleRefresh(reason = "download_removed")
                 refreshSavedDownloads()
@@ -394,7 +435,7 @@ class DownloadManager(
 
             // Write native metadata & cover art onto the local staged file BEFORE copying to the
             // destination so SAF content:// folders on Android also receive embedded tags (#3238, #3243).
-            applyMetadata(item, stagedPath.name, tempDir)
+            val (localCoverPath, downloadedCoverBytes) = applyMetadata(item, stagedPath.name, tempDir)
 
             val savedLocation = saveDownloadFile(
                 sourceFile = stagedPath,
@@ -433,10 +474,12 @@ class DownloadManager(
                         savedPath = savedLocation,
                         artworkUrl = completedArtwork,
                         durationMs = item.track?.durationMs ?: item.durationMs,
+                        localCoverPath = localCoverPath,
+                        coverBytes = downloadedCoverBytes,
                     ))
                 } ?: map
             }
-            recordCompletedDownload(item, savedLocation)
+            recordCompletedDownload(item, savedLocation, localCoverPath)
         } catch (e: CancellationException) {
             logger.i { "[Download ${item.id}] cancelled" }
             downloadsMap.update { map ->
@@ -634,15 +677,15 @@ class DownloadManager(
         }
     }
 
-    private suspend fun applyMetadata(item: DownloadItem, filename: String, downloadDir: Path) {
+    private suspend fun applyMetadata(item: DownloadItem, filename: String, downloadDir: Path): Pair<String?, ByteArray?> {
         val filePath = downloadDir / filename.toPath()
         if (!fileSystem.exists(filePath)) {
             logger.w { "[Download ${item.id}] skipping metadata: $filePath does not exist" }
-            return
+            return null to null
         }
         logger.d { "[Download ${item.id}] writing metadata to $filePath" }
 
-        val track = item.track ?: return
+        val track = item.track ?: return null to null
 
         val coverBytes = try {
             val thumbnail = (track.thumbnails.orEmpty().ifEmpty { track.album?.thumbnails.orEmpty() })
@@ -668,6 +711,8 @@ class DownloadManager(
             null
         }
 
+        val savedCoverPath = coverBytes?.let { historyStore.saveCoverThumbnail(item.id, it) }
+
         val releaseYear = track.album?.releaseDate?.let { raw ->
             Regex("""\b(\d{4})\b""").find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()
         }
@@ -683,6 +728,7 @@ class DownloadManager(
         }
 
         fetchAndEmbedLyrics(track, downloadDir, filename)
+        return savedCoverPath to coverBytes
     }
 
     suspend fun fetchLyricsForDownload(id: String): Boolean {
