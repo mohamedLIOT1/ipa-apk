@@ -35,34 +35,28 @@ fun OfflineLibraryFallback(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp)
-                .clip(RoundedCornerShape(12.dp))
+                .padding(top = 4.dp, bottom = 6.dp)
+                .clip(RoundedCornerShape(10.dp))
                 .background(AppTheme.colors.surfaceContainer)
-                .border(2.dp, RivoInk, RoundedCornerShape(12.dp))
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .border(1.5.dp, RivoInk, RoundedCornerShape(10.dp))
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "OFFLINE VAULT • DOWNLOADS",
-                    color = RivoAmber,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Black,
-                )
-                Text(
-                    text = "Showing your downloaded tracks while offline.",
-                    style = AppTheme.typography.bodySmall,
-                    color = AppTheme.colors.onSurfaceVariant,
-                )
-            }
+            Text(
+                text = "OFFLINE • DOWNLOADS",
+                color = RivoAmber,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.weight(1f),
+            )
             MillenniumButton(
                 onClick = onRetry,
                 style = MillenniumButtonStyle.Secondary,
             ) {
-                Text("Retry")
+                Text("Retry", style = AppTheme.typography.labelSmall)
             }
         }
-        DownloadsScreen(modifier = Modifier.weight(1f))
+        DownloadsScreen(modifier = Modifier.weight(1f), compact = true)
     }
 }

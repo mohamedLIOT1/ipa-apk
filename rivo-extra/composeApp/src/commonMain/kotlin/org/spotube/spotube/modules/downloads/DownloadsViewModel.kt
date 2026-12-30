@@ -20,6 +20,8 @@ package org.spotube.spotube.modules.downloads
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import org.spotube.plugin_interfaces.plugin_apis.metadata.track.MetadataTrack
+import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
+import org.spotube.spotube.core.audioplayer.QueueEntry
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -32,12 +34,16 @@ data class DownloadRowUiState(
     val id: String,
     val title: String,
     val artists: String,
+    val album: String? = null,
     val artworkUrl: String?,
     val status: DownloadStatus,
     val progress: Float,
     val percent: Int,
     val error: String?,
-    val action: DownloadRowAction
+    val action: DownloadRowAction,
+    val localPath: String? = null,
+    val durationMs: Long = 0L,
+    val canFetchLyrics: Boolean = false,
 )
 
 data class DownloadsUiState(
@@ -55,28 +61,38 @@ internal fun downloadsUiState(items: List<DownloadItem>, folder: String = ""): D
     return DownloadsUiState(
         items = sorted.map { item ->
             val progress = item.progress.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+            val artwork = (item.track?.album?.thumbnails ?: item.track?.thumbnails)
+                ?.firstOrNull()?.url?.takeIf { it.isNotBlank() } ?: item.artworkUrl
             DownloadRowUiState(
-                item.id, item.title, item.artists,
-                (item.track?.album?.thumbnails
-                    ?: item.track?.thumbnails)?.firstOrNull()?.url?.takeIf { it.isNotBlank() },
-                item.status, progress, (progress * 100).toInt(),
-                item.errorMessage ?: (item.status as? DownloadStatus.Failed)?.error,
-                when (item.status) {
+                id = item.id,
+                title = item.title,
+                artists = item.artists,
+                album = item.album,
+                artworkUrl = artwork,
+                status = item.status,
+                progress = progress,
+                percent = (progress * 100).toInt(),
+                error = item.errorMessage ?: (item.status as? DownloadStatus.Failed)?.error,
+                action = when (item.status) {
                     DownloadStatus.Completed -> DownloadRowAction.Remove
                     is DownloadStatus.Failed, DownloadStatus.Cancelled -> DownloadRowAction.Retry
                     else -> DownloadRowAction.Cancel
-                }
+                },
+                localPath = item.savedPath,
+                durationMs = item.track?.durationMs ?: item.durationMs,
+                canFetchLyrics = item.status == DownloadStatus.Completed && item.track != null,
             )
         },
         activeCount = items.count { it.status == DownloadStatus.Downloading || it.status == DownloadStatus.Queued },
         completedCount = completedCount,
-        canClearCompleted = completedCount > 0,
+        canClearCompleted = items.any { it.status == DownloadStatus.Completed && it.track != null },
         folder = folder
     )
 }
 
 class DownloadsViewModel(
-    private val downloadManager: DownloadManager
+    private val downloadManager: DownloadManager,
+    private val audioPlayerQueue: AudioPlayerQueue,
 ) : ViewModel() {
     val downloads: StateFlow<List<DownloadItem>> = downloadManager.downloadsFlow.stateIn(
         viewModelScope,
@@ -86,6 +102,38 @@ class DownloadsViewModel(
 
     val uiState = combine(downloadManager.downloadsFlow, downloadManager.downloadFolder, ::downloadsUiState)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DownloadsUiState())
+
+    init {
+        downloadManager.refreshSavedDownloads()
+    }
+
+    fun refresh() {
+        downloadManager.refreshSavedDownloads()
+    }
+
+    fun play(id: String) {
+        val playable = uiState.value.items.filter {
+            it.status == DownloadStatus.Completed && !it.localPath.isNullOrBlank()
+        }
+        val startIndex = playable.indexOfFirst { it.id == id }
+        if (startIndex < 0) return
+        viewModelScope.launch {
+            audioPlayerQueue.load(
+                entries = playable.map { row ->
+                    QueueEntry.LocalTrack(
+                        name = row.title,
+                        artists = row.artists.split(',').map(String::trim).filter(String::isNotBlank),
+                        duration = row.durationMs,
+                        album = row.album,
+                        url = requireNotNull(row.localPath),
+                    )
+                },
+                autoPlay = true,
+                startPosition = startIndex,
+                collectionEntry = null,
+            )
+        }
+    }
 
     fun downloadTrack(track: MetadataTrack) {
         downloadManager.enqueue(track)

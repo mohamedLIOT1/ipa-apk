@@ -87,7 +87,10 @@ data class DownloadItem(
     val totalBytes: Long = 0L,
     val downloadedBytes: Long = 0L,
     val errorMessage: String? = null,
-    val track: MetadataTrack? = null)
+    val track: MetadataTrack? = null,
+    val savedPath: String? = null,
+    val artworkUrl: String? = null,
+    val durationMs: Long = 0L)
 
 sealed interface DownloadStatus {
     data object Queued : DownloadStatus
@@ -144,17 +147,81 @@ class DownloadManager(
     }
 
     private val downloadsMap = MutableStateFlow<Map<String, DownloadItem>>(emptyMap())
-
-    val downloadsFlow: StateFlow<List<DownloadItem>> = downloadsMap
-        .map { map -> map.values.toList() }
-        .stateIn(scope, SharingStarted.WhileSubscribed(5000), emptyList())
+    private val historyStore = DownloadHistoryStore(paths)
+    private val persistedEntries = MutableStateFlow<List<PersistedDownloadEntry>>(emptyList())
+    private val savedDownloads = MutableStateFlow<List<DownloadItem>>(emptyList())
 
     /** Where downloads are saved right now, including private app storage when selected. */
     val downloadFolder: StateFlow<String> = settingsRepository.userSettings
         .map { it.downloadFolderPath(paths) }
         .stateIn(scope, SharingStarted.Eagerly, paths.getUserDownloadsDirPath())
 
+    val downloadsFlow: StateFlow<List<DownloadItem>> = kotlinx.coroutines.flow.combine(
+        downloadsMap,
+        savedDownloads,
+    ) { liveMap, savedList ->
+        val merged = linkedMapOf<String, DownloadItem>()
+        liveMap.values.forEach { item -> merged[item.id] = item }
+        val livePaths = liveMap.values.mapNotNull { it.savedPath?.takeIf(String::isNotBlank) }.toHashSet()
+        val liveNames = liveMap.values.map { "${it.artists.lowercase()}|${it.title.lowercase()}" }.toHashSet()
+        savedList.forEach { saved ->
+            val pathMatch = saved.savedPath != null && saved.savedPath in livePaths
+            val nameMatch = "${saved.artists.lowercase()}|${saved.title.lowercase()}" in liveNames
+            if (saved.id !in merged && !pathMatch && !nameMatch) {
+                merged[saved.id] = saved
+            }
+        }
+        merged.values.toList()
+    }.stateIn(scope, SharingStarted.Eagerly, emptyList())
+
     private val activeJobs = mutableMapOf<String, Job>()
+
+    init {
+        scope.launch {
+            val loaded = historyStore.loadPersisted()
+            persistedEntries.value = loaded
+            refreshSavedDownloads()
+        }
+        scope.launch {
+            localMediaLibraryCoordinator.cacheState.collect {
+                refreshSavedDownloads()
+            }
+        }
+    }
+
+    fun refreshSavedDownloads() {
+        scope.launch {
+            val scanned = historyStore.scanSavedDownloads(
+                activeDownloadFolder = downloadFolder.value,
+                indexedFolders = localMediaLibraryCoordinator.cacheState.value.folders,
+                knownEntries = persistedEntries.value,
+            )
+            savedDownloads.value = scanned
+        }
+    }
+
+    private fun recordCompletedDownload(item: DownloadItem, savedLocation: String) {
+        val artwork = (item.track?.album?.thumbnails ?: item.track?.thumbnails)
+            ?.firstOrNull()?.url?.takeIf { it.isNotBlank() } ?: item.artworkUrl
+        val entry = PersistedDownloadEntry(
+            id = item.id,
+            title = item.title,
+            artists = item.artists,
+            album = item.album,
+            savedPath = savedLocation,
+            artworkUrl = artwork,
+            durationMs = item.track?.durationMs ?: item.durationMs,
+            completedAtMs = Clock.System.now().toEpochMilliseconds(),
+        )
+        val updated = (listOf(entry) + persistedEntries.value.filterNot {
+            it.id == entry.id || it.savedPath == entry.savedPath
+        })
+        persistedEntries.value = updated
+        scope.launch {
+            historyStore.savePersisted(updated)
+            refreshSavedDownloads()
+        }
+    }
 
     @OptIn(ExperimentalAtomicApi::class)
     fun enqueue(track: MetadataTrack) {
@@ -168,7 +235,9 @@ class DownloadManager(
             title = track.title,
             artists = artistNames,
             album = track.album?.title,
-            track = track)
+            track = track,
+            artworkUrl = (track.album?.thumbnails ?: track.thumbnails)?.firstOrNull()?.url?.takeIf { it.isNotBlank() },
+            durationMs = track.durationMs)
 
         downloadsMap.update { it + (id to item) }
         val settings = settingsRepository.userSettings.value
@@ -211,14 +280,30 @@ class DownloadManager(
     }
 
     fun remove(id: String) {
+        val target = downloadsMap.value[id] ?: savedDownloads.value.firstOrNull { it.id == id }
+        val savedPath = target?.savedPath
         cancel(id)
         downloadsMap.update { it - id }
+        savedDownloads.update { list -> list.filterNot { it.id == id || (savedPath != null && it.savedPath == savedPath) } }
+        if (savedPath != null) {
+            val updated = persistedEntries.value.filterNot { it.id == id || it.savedPath == savedPath }
+            persistedEntries.value = updated
+            scope.launch {
+                deleteSavedDownloadFile(savedPath)
+                historyStore.savePersisted(updated)
+                localMediaLibraryCoordinator.scheduleRefresh(reason = "download_removed")
+                refreshSavedDownloads()
+            }
+        }
     }
 
     fun clearCompleted() {
+        // Keep downloaded audio files on disk so offline Library never loses them;
+        // only remove session queue entries.
         downloadsMap.update { map ->
             map.filter { it.value.status != DownloadStatus.Completed }
         }
+        refreshSavedDownloads()
     }
 
     private suspend fun processQueue() {
@@ -330,23 +415,28 @@ class DownloadManager(
             }
             runCatching { fileSystem.delete(stagedPath) }
 
-            // Publish public/custom downloads to Android's media library. App-private downloads
-            // are indexed by Spotube's own local media scanner and should stay out of public media.
-            val appPrivateDownload = settings.overloadedDownloadFolder.isNullOrBlank() &&
-                (settings.downloadFolderLocation == DownloadFolderLocation.APP_DATA ||
-                    settings.downloadFolderLocation == DownloadFolderLocation.APP_CACHE)
-            if (appPrivateDownload || savedLocation.startsWith("content:")) {
-                localMediaLibraryCoordinator.scheduleRefresh(reason = "download_completed")
-            } else {
+            // Always refresh Spotube's local media scanner so offline Library sees the file right away
+            // on both iOS and Android (including Scoped Storage MediaStore fallback).
+            localMediaLibraryCoordinator.scheduleRefresh(reason = "download_completed")
+            if (!savedLocation.startsWith("content:")) {
                 addToMediaLibrary(savedLocation)
             }
             logger.i { "[Download ${item.id}] completed '${item.title}' -> $savedLocation" }
 
+            val completedArtwork = (item.track?.album?.thumbnails ?: item.track?.thumbnails)
+                ?.firstOrNull()?.url?.takeIf { it.isNotBlank() } ?: item.artworkUrl
             downloadsMap.update { map ->
                 map[item.id]?.let {
-                    map + (item.id to it.copy(status = DownloadStatus.Completed, progress = 1f))
+                    map + (item.id to it.copy(
+                        status = DownloadStatus.Completed,
+                        progress = 1f,
+                        savedPath = savedLocation,
+                        artworkUrl = completedArtwork,
+                        durationMs = item.track?.durationMs ?: item.durationMs,
+                    ))
                 } ?: map
             }
+            recordCompletedDownload(item, savedLocation)
         } catch (e: CancellationException) {
             logger.i { "[Download ${item.id}] cancelled" }
             downloadsMap.update { map ->
@@ -596,8 +686,16 @@ class DownloadManager(
     }
 
     suspend fun fetchLyricsForDownload(id: String): Boolean {
-        val item = downloadsMap.value[id] ?: return false
+        val item = downloadsMap.value[id] ?: savedDownloads.value.firstOrNull { it.id == id } ?: return false
         val track = item.track ?: return false
+        val explicitPath = item.savedPath
+        if (explicitPath != null && !explicitPath.startsWith("content:")) {
+            val path = explicitPath.toPath()
+            val parent = path.parent
+            if (parent != null && fileSystem.exists(path)) {
+                return fetchAndEmbedLyrics(track, parent, path.name)
+            }
+        }
         val targetFolder = downloadFolder.value.ifBlank { paths.getUserDownloadsDirPath() }
         if (targetFolder.startsWith("content:")) return false
         val dir = targetFolder.toPath()

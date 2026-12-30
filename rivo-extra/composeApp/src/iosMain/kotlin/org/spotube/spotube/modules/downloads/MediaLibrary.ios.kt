@@ -22,6 +22,10 @@ import okio.FileSystem
 import okio.Path
 import okio.Path.Companion.toPath
 import okio.SYSTEM
+import platform.Foundation.NSDownloadsDirectory
+import platform.Foundation.NSFileManager
+import platform.Foundation.NSUserDomainMask
+import kotlinx.cinterop.ExperimentalForeignApi
 
 // No system media index to update; files are picked up from the folder directly.
 internal actual fun addToMediaLibrary(path: String) = Unit
@@ -41,3 +45,24 @@ internal actual fun saveDownloadFile(
     fs.copy(sourceFile, finalPath)
     return finalPath.toString()
 }
+
+@OptIn(ExperimentalForeignApi::class)
+internal actual fun legacyDownloadFolderPaths(): List<String> {
+    val downloadsDir = NSFileManager.defaultManager.URLForDirectory(
+        directory = NSDownloadsDirectory,
+        inDomain = NSUserDomainMask,
+        appropriateForURL = null,
+        create = false,
+        error = null
+    )?.path ?: return emptyList()
+    return listOf("$downloadsDir/Spotube", "$downloadsDir/Rivo Extra")
+}
+
+internal actual fun deleteSavedDownloadFile(path: String): Boolean =
+    runCatching {
+        val target = path.toPath()
+        if (FileSystem.SYSTEM.exists(target)) {
+            FileSystem.SYSTEM.delete(target)
+        }
+        true
+    }.getOrDefault(false)

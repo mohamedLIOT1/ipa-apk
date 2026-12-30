@@ -30,12 +30,13 @@ actual fun ApplicationMainBar(
     subtitle: @Composable () -> Unit,
     actions: @Composable (RowScope.() -> Unit),
     backButton: Boolean,
-    transparent: Boolean) {
+    transparent: Boolean,
+    applyStatusBarInsets: Boolean) {
     return MillenniumTopAppBar(
         title = title,
         subtitle = subtitle,
         actions = actions,
-        windowInsets = WindowInsets.statusBars,
+        windowInsets = if (applyStatusBarInsets) WindowInsets.statusBars else WindowInsets(0, 0, 0, 0),
         navigationIcon = {
             if (backButton) {
                 ApplicationBackButton()

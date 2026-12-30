@@ -25,9 +25,11 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
@@ -42,14 +44,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.composeunstyled.Text
@@ -140,41 +145,94 @@ fun LibraryScreen(libraryState: LibraryState = koinInject()) {
             Column(Modifier.fillMaxWidth()) {
                 if (!expandedDesktop) {
                     RivoTopBar(navigationCommands = koinInject<NavigationCommands>())
-                }
-                ApplicationMainBar(
-                    backButton = false,
-                    title = {
-                        if (contextualFileActions != null && (expandedDesktop || !state.searchMode)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(42.dp)
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        if (state.searchMode) {
+                            LibraryFilterField(
+                                state.searchState,
+                                state.currentTab.filterPlaceholder,
+                                Modifier.weight(1f),
+                                autoFocus = true
+                            )
+                        } else if (contextualFileActions != null) {
                             BrowserFileActionLabel(contextualFileActions)
-                        } else LibraryToolbarTitle(state, expandedDesktop, compactDesktop)
-                    },
-                    actions = {
-                        if (contextualFileActions != null) {
-                            BrowserFileActionButtons(contextualFileActions, requireNotNull(localTracksViewModel), inAppBar = true)
+                        } else {
+                            Text(
+                                text = stringResource(if (compactDesktop) Res.string.library_toolbar_compact_title else Res.string.library_screen_title),
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.Black,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
-                        LibraryToolbarActions(
-                            state = state,
-                            expandedDesktop = expandedDesktop,
-                            onOpenSearch = libraryState::openSearch,
-                            onCloseSearch = {
-                                focusManager.clearFocus()
-                                keyboard?.hide()
-                                libraryState.closeSearch()
-                            },
-                            onCreatePlaylist = libraryState::showCreatePlaylist,
-                            onImportPlaylist = libraryState::requestImportPlaylist,
-                            onExportPlaylists = libraryState::requestBulkExportPlaylists,
-                            onFilterSource = { libraryState.setSourceFilter(state.currentTab, it) },
-                            onRefresh = libraryState::refreshLocalTracks,
-                            onToggleView = { libraryState.toggleViewMode(isCompact) },
-                            viewMode = viewMode,
-                            compactDesktop = compactDesktop,
-                            expandedSearchWidth = if (contextualFileActions == null) 300.dp else 160.dp
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            if (contextualFileActions != null) {
+                                BrowserFileActionButtons(contextualFileActions, requireNotNull(localTracksViewModel), inAppBar = true)
+                            }
+                            LibraryToolbarActions(
+                                state = state,
+                                expandedDesktop = false,
+                                onOpenSearch = libraryState::openSearch,
+                                onCloseSearch = {
+                                    focusManager.clearFocus()
+                                    keyboard?.hide()
+                                    libraryState.closeSearch()
+                                },
+                                onCreatePlaylist = libraryState::showCreatePlaylist,
+                                onImportPlaylist = libraryState::requestImportPlaylist,
+                                onExportPlaylists = libraryState::requestBulkExportPlaylists,
+                                onFilterSource = { libraryState.setSourceFilter(state.currentTab, it) },
+                                onRefresh = libraryState::refreshLocalTracks,
+                                onToggleView = { libraryState.toggleViewMode(isCompact) },
+                                viewMode = viewMode,
+                                compactDesktop = true,
+                                expandedSearchWidth = if (contextualFileActions == null) 300.dp else 160.dp
+                            )
+                        }
                     }
-                )
-                if (!expandedDesktop) {
                     LibraryTabs(state, libraryState::onTabSelected)
+                } else {
+                    ApplicationMainBar(
+                        backButton = false,
+                        title = {
+                            if (contextualFileActions != null) {
+                                BrowserFileActionLabel(contextualFileActions)
+                            } else LibraryToolbarTitle(state, expandedDesktop = true, compactDesktop = false)
+                        },
+                        actions = {
+                            if (contextualFileActions != null) {
+                                BrowserFileActionButtons(contextualFileActions, requireNotNull(localTracksViewModel), inAppBar = true)
+                            }
+                            LibraryToolbarActions(
+                                state = state,
+                                expandedDesktop = true,
+                                onOpenSearch = libraryState::openSearch,
+                                onCloseSearch = {
+                                    focusManager.clearFocus()
+                                    keyboard?.hide()
+                                    libraryState.closeSearch()
+                                },
+                                onCreatePlaylist = libraryState::showCreatePlaylist,
+                                onImportPlaylist = libraryState::requestImportPlaylist,
+                                onExportPlaylists = libraryState::requestBulkExportPlaylists,
+                                onFilterSource = { libraryState.setSourceFilter(state.currentTab, it) },
+                                onRefresh = libraryState::refreshLocalTracks,
+                                onToggleView = { libraryState.toggleViewMode(isCompact) },
+                                viewMode = viewMode,
+                                compactDesktop = false,
+                                expandedSearchWidth = if (contextualFileActions == null) 300.dp else 160.dp
+                            )
+                        }
+                    )
                 }
             }
         }
@@ -206,12 +264,14 @@ fun LibraryScreen(libraryState: LibraryState = koinInject()) {
 @Composable
 private fun LibraryTabs(state: LibraryToolbarUiState, onTabSelected: (LibraryTab) -> Unit) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         items(LibraryTab.entries) { tab ->
             MillenniumButton(
                 onClick = { onTabSelected(tab) },
+                minSize = DpSize(0.dp, 32.dp),
+                padding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 style = if (state.currentTab == tab) MillenniumButtonStyle.Primary else MillenniumButtonStyle.Secondary
             ) { Text(stringResource(tab.titleResource)) }
         }

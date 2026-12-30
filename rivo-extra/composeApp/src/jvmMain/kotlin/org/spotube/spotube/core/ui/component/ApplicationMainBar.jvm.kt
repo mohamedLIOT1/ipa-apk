@@ -71,7 +71,8 @@ actual fun ApplicationMainBar(
     subtitle: @Composable () -> Unit,
     actions: @Composable (RowScope.() -> Unit),
     backButton: Boolean,
-    transparent: Boolean) {
+    transparent: Boolean,
+    applyStatusBarInsets: Boolean) {
     Box(
         modifier = Modifier.fillMaxWidth()
             .zIndex(1f)

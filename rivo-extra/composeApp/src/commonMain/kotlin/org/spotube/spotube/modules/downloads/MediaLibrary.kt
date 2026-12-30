@@ -40,3 +40,9 @@ internal expect fun saveDownloadFile(
     filename: String,
     mimeType: String
 ): String
+
+/** Returns legacy download folders from older versions so already-downloaded files stay visible. */
+internal expect fun legacyDownloadFolderPaths(): List<String>
+
+/** Deletes a saved download file (supports filesystem paths and Android content:// URIs). */
+internal expect fun deleteSavedDownloadFile(path: String): Boolean

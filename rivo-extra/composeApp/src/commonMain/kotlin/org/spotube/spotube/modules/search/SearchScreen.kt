@@ -332,7 +332,7 @@ fun SearchScreen(viewModel: SearchScreenViewModel = koinViewModel()) {
         modifier = Modifier
             .fillMaxSize()
             .appBackground()
-            .windowInsetsPadding(WindowInsets.statusBars)
+            .let { if (isExpanded) it.windowInsetsPadding(WindowInsets.statusBars) else it }
     ) {
         if (!isExpanded) {
             RivoTopBar(navigationCommands = navigationCommands)
@@ -623,7 +623,7 @@ private fun SearchTabs(
     LazyRow(
         state = listState,
         modifier = Modifier.fillMaxWidth().dragScrollable(listState),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         items(types) { type ->

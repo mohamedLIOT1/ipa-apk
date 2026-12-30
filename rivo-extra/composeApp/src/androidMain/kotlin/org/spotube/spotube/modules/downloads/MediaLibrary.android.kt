@@ -149,3 +149,25 @@ private fun writeToMediaStoreDownloads(
         throw e
     }
 }
+
+internal actual fun legacyDownloadFolderPaths(): List<String> {
+    val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS).absolutePath
+    return listOf(
+        "$downloads${File.separator}RivoExtra",
+        "$downloads${File.separator}Spotube"
+    )
+}
+
+internal actual fun deleteSavedDownloadFile(path: String): Boolean =
+    runCatching {
+        if (path.startsWith("content:")) {
+            val context = GlobalContext.get().get<Context>()
+            context.contentResolver.delete(Uri.parse(path), null, null) > 0
+        } else {
+            val target = path.toPath()
+            if (FileSystem.SYSTEM.exists(target)) {
+                FileSystem.SYSTEM.delete(target)
+            }
+            true
+        }
+    }.getOrDefault(false)

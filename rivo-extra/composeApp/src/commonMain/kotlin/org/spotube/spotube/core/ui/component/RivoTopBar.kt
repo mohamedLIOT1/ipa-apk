@@ -130,8 +130,8 @@ fun RivoTopBar(
                 .fillMaxWidth()
                 .background(barBg)
                 .padding(
-                    top = statusInsets.calculateTopPadding() + 8.dp,
-                    bottom = 8.dp,
+                    top = statusInsets.calculateTopPadding() + 6.dp,
+                    bottom = 6.dp,
                     start = 12.dp,
                     end = 12.dp,
                 ),

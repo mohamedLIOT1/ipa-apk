@@ -41,3 +41,14 @@ internal actual fun saveDownloadFile(
     fs.copy(sourceFile, finalPath)
     return finalPath.toString()
 }
+
+internal actual fun legacyDownloadFolderPaths(): List<String> = emptyList()
+
+internal actual fun deleteSavedDownloadFile(path: String): Boolean =
+    runCatching {
+        val target = path.toPath()
+        if (FileSystem.SYSTEM.exists(target)) {
+            FileSystem.SYSTEM.delete(target)
+        }
+        true
+    }.getOrDefault(false)

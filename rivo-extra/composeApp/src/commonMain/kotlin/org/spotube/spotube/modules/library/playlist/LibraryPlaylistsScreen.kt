@@ -146,7 +146,7 @@ fun LibraryPlaylistsScreen(
                             loadingMore = current is LibraryPlaylistsState.Data.LoadingMore,
                             onViewportChanged = viewModel::onItemsVisible,
                             header = { list ->
-                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     LikedTracksCard(
                                         Modifier.fillMaxWidth(),
                                         listMode = list

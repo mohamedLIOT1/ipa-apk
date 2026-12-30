@@ -53,14 +53,9 @@ actual class Paths {
     }
 
     actual fun getUserDownloadsDirPath(): String {
-        val downloadsDirectory: NSURL? = NSFileManager.defaultManager.URLForDirectory(
-            directory = NSDownloadsDirectory,
-            inDomain = NSUserDomainMask,
-            appropriateForURL = null,
-            create = false,
-            error = null)
-
-        return (downloadsDirectory?.path ?: getApplicationDataDirPath()) + "/Spotube"
+        // Store downloads inside Documents/Rivo Extra so they persist across app launches,
+        // appear in the iOS Files app, and are indexed by IosLocalMediaDiscoveryService.
+        return getApplicationDataDirPath() + "/Rivo Extra"
     }
 
     actual fun getMusicCacheDirPath(): String {

@@ -53,4 +53,5 @@ expect fun ApplicationMainBar(
     subtitle: @Composable () -> Unit = {},
     actions: @Composable (RowScope.() -> Unit) = {},
     backButton: Boolean = true,
-    transparent: Boolean = false)
+    transparent: Boolean = false,
+    applyStatusBarInsets: Boolean = true)

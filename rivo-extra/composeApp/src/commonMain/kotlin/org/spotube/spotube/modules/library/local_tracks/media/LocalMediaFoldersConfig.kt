@@ -18,6 +18,7 @@
 package org.spotube.spotube.modules.library.local_tracks.media
 
 import org.spotube.spotube.core.paths.Paths
+import org.spotube.spotube.modules.downloads.legacyDownloadFolderPaths
 import org.spotube.spotube.modules.settings.SettingsRepository
 import org.spotube.spotube.modules.settings.DownloadFolderLocation
 import org.spotube.spotube.modules.settings.downloadFolderPath
@@ -46,19 +47,21 @@ class LocalMediaFoldersConfig(
         }
     }
     val configuredRootsFlow: Flow<List<String>> = settingsRepository.userSettings.map { settings ->
-        val downloadRoot = when {
-            !settings.overloadedDownloadFolder.isNullOrBlank() -> settings.overloadedDownloadFolder
-            settings.downloadFolderLocation != DownloadFolderLocation.PUBLIC -> settings.downloadFolderPath(paths)
-            else -> null
-        }
+        val downloadRoot = settings.downloadFolderPath(paths)
         val cacheRoot = if (settings.enableMusicCaching) {
             listOf(settings.cacheFolder ?: paths.getMusicCacheDirPath())
         } else {
             emptyList()
         }
-        (listOfNotNull(downloadRoot) + settings.localMediaFolders + cacheRoot + listOf(
-            "${paths.getApplicationDataDirPath()}/downloads", "${paths.getApplicationCacheDirPath()}/downloads"
-        ))
+        (listOf(downloadRoot, paths.getUserDownloadsDirPath()) +
+            legacyDownloadFolderPaths() +
+            settings.localMediaFolders +
+            cacheRoot +
+            listOf(
+                "${paths.getApplicationDataDirPath()}/downloads",
+                "${paths.getApplicationDataDirPath()}/Rivo Extra",
+                "${paths.getApplicationCacheDirPath()}/downloads"
+            ))
             .map { it.trim() }
             .filter { it.isNotBlank() }
             .distinct()
