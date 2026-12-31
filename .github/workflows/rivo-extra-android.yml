@@ -79,20 +79,34 @@ jobs:
           echo "NEW_VER=$NEW_VER" >> "$GITHUB_ENV"
           echo "TAG=rivo-extra-v$NEW_VER" >> "$GITHUB_ENV"
 
-          # Generate delta patches (.rpatch) from up to the last 8 previous versions
-          # so users who missed 1–8 releases still get a small ~25MB in-app delta update!
           AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1)
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
+          NEW_SHA256=""
+          if [ -n "$APKSIGNER" ]; then
+            NEW_SHA256=$("$APKSIGNER" verify --print-certs RivoExtra-android.apk 2>/dev/null | sed -n 's/.*SHA-256 digest: \([a-fA-F0-9]*\).*/\1/p' | head -n 1)
+          fi
+
+          # Generate delta patches (.rpatch) from up to the last 8 previous versions
+          # that share the EXACT SAME signing certificate (skips pre-keystore debug APKs automatically!).
           PREV_TAGS=$(gh release list -R "${{ github.repository }}" --limit 20 --json tagName --jq '.[].tagName' \
             | grep -E '^rivo-extra-v[0-9]+\.[0-9]+\.[0-9]+' \
             | grep -v "^rivo-extra-v${NEW_VER}$" \
             | sort -V -r \
             | head -n 8 || true)
-          echo "Previous releases to patch from: $PREV_TAGS"
+          echo "Previous releases to check for patching: $PREV_TAGS (new cert SHA-256: $NEW_SHA256)"
           SEEN_VERS=""
           rm -f RivoExtra-patch-*.rpatch
           for OLD_TAG in $PREV_TAGS; do
             PREV_APK="/tmp/prev_${OLD_TAG}.apk"
             if gh release download "$OLD_TAG" -p "RivoExtra-android.apk" -R "${{ github.repository }}" -O "$PREV_APK" 2>/dev/null; then
+              if [ -n "$APKSIGNER" ] && [ -n "$NEW_SHA256" ]; then
+                OLD_SHA256=$("$APKSIGNER" verify --print-certs "$PREV_APK" 2>/dev/null | sed -n 's/.*SHA-256 digest: \([a-fA-F0-9]*\).*/\1/p' | head -n 1)
+                if [ -z "$OLD_SHA256" ] || [ "$OLD_SHA256" != "$NEW_SHA256" ]; then
+                  echo "Skipping $OLD_TAG (signing cert mismatch: $OLD_SHA256 != $NEW_SHA256)"
+                  rm -f "$PREV_APK"
+                  continue
+                fi
+              fi
               OLD_VER=""
               if [ -n "$AAPT2" ]; then
                 OLD_VER=$("$AAPT2" dump badging "$PREV_APK" 2>/dev/null | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n 1)
