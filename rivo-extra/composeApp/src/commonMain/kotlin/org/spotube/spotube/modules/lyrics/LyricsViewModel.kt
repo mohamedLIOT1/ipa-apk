@@ -23,6 +23,8 @@ import org.spotube.plugin_interfaces.plugin_apis.lyrics.LyricsLine
 import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.AudioPlayerQueue
 import org.spotube.spotube.core.audioplayer.QueueEntry
+import org.spotube.spotube.modules.downloads.DownloadManager
+import org.spotube.spotube.modules.downloads.OfflineLyricsStore
 import org.spotube.spotube.modules.plugin.PluginManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import okio.FileSystem
@@ -55,12 +57,16 @@ data class LyricsUiState(
     val currentIndex: Int = -1,
     val trackTitle: String = "",
     val trackArtists: String = "",
-    val coverUrl: String = "")
+    val coverUrl: String = "",
+    val coverBytes: ByteArray? = null,
+    val localCoverPath: String? = null)
 
 class LyricsViewModel(
     private val pluginManager: PluginManager,
     private val audioPlayer: AudioPlayerInterface,
-    private val audioPlayerQueue: AudioPlayerQueue) : ViewModel() {
+    private val audioPlayerQueue: AudioPlayerQueue,
+    private val offlineLyricsStore: OfflineLyricsStore,
+    private val downloadManager: DownloadManager) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LyricsUiState())
 
@@ -90,54 +96,112 @@ class LyricsViewModel(
             }
             val track = (entry as? QueueEntry.StreamingTrack)?.track ?: return@launch
 
-            if (!forceReload && currentTrackId == track.id && _uiState.value.syncedLyrics != null) {
+            if (!forceReload && currentTrackId == track.id &&
+                (_uiState.value.syncedLyrics != null || _uiState.value.plainLyrics != null)
+            ) {
                 return@launch
             }
 
             currentTrackId = track.id
+            val artistStr = track.artists.joinToString(", ") { it.name }
+            val localMatch = downloadManager.findLocalDownload(
+                trackId = track.id,
+                title = track.title,
+                artists = track.artists.map { it.name },
+            )
             _uiState.update { it.copy(isLoading = true, error = null) }
             try {
-                pluginManager.selectedLyricsPlugin.value?.let { pluginService ->
-                    pluginService.use {
-                       val lyrics = lyricsAPI.getLyrics(track)
-
-                        _uiState.update {
-                            it.copy(
-                                syncedLyrics = lyrics?.syncedLyrics,
-                                plainLyrics = lyrics?.plainLyrics,
-                                isLoading = false)
-                        }
+                val lyrics = pluginManager.selectedLyricsPlugin.value?.let { pluginService ->
+                    pluginService.use { lyricsAPI.getLyrics(track) }
+                }
+                if (lyrics != null && (!lyrics.syncedLyrics.isNullOrEmpty() || !lyrics.plainLyrics.isNullOrBlank())) {
+                    val lrcText = buildLrcText(lyrics.syncedLyrics, lyrics.plainLyrics)
+                    if (lrcText.isNotBlank()) {
+                        offlineLyricsStore.save(
+                            lrcText = lrcText,
+                            trackId = track.id,
+                            title = track.title,
+                            artists = artistStr,
+                            savedPath = localMatch?.savedPath,
+                        )
                     }
-                } ?: run {
-                    _uiState.update { it.copy(isLoading = false) }
+                    _uiState.update {
+                        it.copy(
+                            syncedLyrics = lyrics.syncedLyrics,
+                            plainLyrics = lyrics.plainLyrics,
+                            isLoading = false,
+                            error = null,
+                        )
+                    }
+                } else {
+                    val loaded = loadCachedOrEmbeddedLyrics(
+                        trackId = track.id,
+                        title = track.title,
+                        artists = artistStr,
+                        savedPath = localMatch?.savedPath,
+                    )
+                    if (!loaded) _uiState.update { it.copy(isLoading = false) }
                 }
             } catch (e: Exception) {
-                _uiState.update { it.copy(isLoading = false, error = e.message) }
+                val loaded = loadCachedOrEmbeddedLyrics(
+                    trackId = track.id,
+                    title = track.title,
+                    artists = artistStr,
+                    savedPath = localMatch?.savedPath,
+                )
+                if (!loaded) _uiState.update { it.copy(isLoading = false, error = e.message) }
             }
         }
     }
 
-    private fun loadOfflineLyrics(entry: QueueEntry.LocalTrack, forceReload: Boolean) {
+    private suspend fun loadOfflineLyrics(entry: QueueEntry.LocalTrack, forceReload: Boolean) {
         if (!forceReload && currentTrackId == entry.url &&
             (_uiState.value.syncedLyrics != null || _uiState.value.plainLyrics != null)
         ) {
             return
         }
         currentTrackId = entry.url
-        val embedded = runCatching { readAudioLyrics(entry.url) }.getOrNull()
-        val lrcFileText = if (embedded.isNullOrBlank() && !entry.url.startsWith("content:")) {
-            val base = entry.url.substringBeforeLast('.')
+        val artistStr = entry.artists.joinToString(", ")
+        val localMatch = downloadManager.downloadsFlow.value.firstOrNull { it.savedPath == entry.url }
+            ?: downloadManager.findLocalDownload("", entry.name, entry.artists)
+        val loaded = loadCachedOrEmbeddedLyrics(
+            trackId = localMatch?.trackId,
+            title = entry.name,
+            artists = artistStr,
+            savedPath = entry.url,
+        )
+        if (!loaded) {
+            _uiState.update { it.copy(syncedLyrics = null, plainLyrics = null, isLoading = false) }
+        }
+    }
+
+    private suspend fun loadCachedOrEmbeddedLyrics(
+        trackId: String?,
+        title: String,
+        artists: String,
+        savedPath: String?,
+    ): Boolean {
+        val sidecar = offlineLyricsStore.load(
+            trackId = trackId,
+            title = title,
+            artists = artists,
+            savedPath = savedPath,
+        )
+        val embedded = if (sidecar.isNullOrBlank() && !savedPath.isNullOrBlank()) {
+            runCatching { readAudioLyrics(savedPath) }.getOrNull()
+        } else null
+        val lrcFileText = if (sidecar.isNullOrBlank() && embedded.isNullOrBlank() &&
+            !savedPath.isNullOrBlank() && !savedPath.startsWith("content:")
+        ) {
+            val base = savedPath.substringBeforeLast('.')
             val lrcPath = "$base.lrc".toPath()
             runCatching {
                 if (FileSystem.SYSTEM.exists(lrcPath)) FileSystem.SYSTEM.read(lrcPath) { readUtf8() } else null
             }.getOrNull()
         } else null
 
-        val raw = embedded ?: lrcFileText
-        if (raw.isNullOrBlank()) {
-            _uiState.update { it.copy(syncedLyrics = null, plainLyrics = null, isLoading = false) }
-            return
-        }
+        val raw = sidecar ?: embedded ?: lrcFileText
+        if (raw.isNullOrBlank()) return false
         val synced = parseLrcLines(raw)
         _uiState.update {
             it.copy(
@@ -147,7 +211,22 @@ class LyricsViewModel(
                 error = null,
             )
         }
+        return true
     }
+
+    private fun buildLrcText(synced: List<LyricsLine>?, plain: String?): String = buildString {
+        if (!synced.isNullOrEmpty()) {
+            synced.forEach { line ->
+                val ms = line.time.coerceAtLeast(0L)
+                val mins = (ms / 60_000L).toString().padStart(2, '0')
+                val secs = ((ms % 60_000L) / 1000L).toString().padStart(2, '0')
+                val centis = ((ms % 1000L) / 10L).toString().padStart(2, '0')
+                append("[$mins:$secs.$centis]${line.text}\n")
+            }
+        } else if (!plain.isNullOrBlank()) {
+            append(plain)
+        }
+    }.trim()
 
     private fun parseLrcLines(raw: String): List<LyricsLine> {
         val regex = Regex("""^\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?]\s*(.*)$""")
@@ -176,20 +255,32 @@ class LyricsViewModel(
                 }
                 if (entry is QueueEntry.StreamingTrack) {
                     val track = entry.track
+                    val localMatch = downloadManager.findLocalDownload(
+                        trackId = track.id,
+                        title = track.title,
+                        artists = track.artists.map { it.name },
+                    )
                     _uiState.update {
                         it.copy(
                             trackTitle = track.title,
                             trackArtists = track.artists.joinToString(", ") { artist -> artist.name },
                             coverUrl = (track.album?.thumbnails ?: track.thumbnails)
-                                ?.firstOrNull()?.url.orEmpty()
+                                ?.firstOrNull()?.url.orEmpty(),
+                            coverBytes = localMatch?.coverBytes?.takeIf { b -> b.isNotEmpty() },
+                            localCoverPath = localMatch?.localCoverPath,
                         )
                     }
                 } else if (entry is QueueEntry.LocalTrack) {
+                    val localMatch = downloadManager.downloadsFlow.value.firstOrNull { it.savedPath == entry.url }
+                        ?: downloadManager.findLocalDownload("", entry.name, entry.artists)
                     _uiState.update {
                         it.copy(
                             trackTitle = entry.name,
                             trackArtists = entry.artists.joinToString(", "),
-                            coverUrl = ""
+                            coverUrl = localMatch?.artworkUrl.orEmpty(),
+                            coverBytes = entry.coverBytes?.takeIf { b -> b.isNotEmpty() }
+                                ?: localMatch?.coverBytes?.takeIf { b -> b.isNotEmpty() },
+                            localCoverPath = localMatch?.localCoverPath,
                         )
                     }
                 }

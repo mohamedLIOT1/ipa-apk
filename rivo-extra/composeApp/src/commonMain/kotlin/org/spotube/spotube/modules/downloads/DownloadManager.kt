@@ -125,7 +125,8 @@ class DownloadManager(
     private val streamingUrlRepository: StreamingUrlRepository,
     private val httpClientFactory: HttpClientFactory,
     private val localMediaLibraryCoordinator: LocalMediaLibraryCoordinator,
-    private val pluginManager: PluginManager
+    private val pluginManager: PluginManager,
+    private val offlineLyricsStore: OfflineLyricsStore,
 ) {
     companion object {
         const val MAX_CONCURRENT_DOWNLOADS = 4
@@ -178,6 +179,8 @@ class DownloadManager(
     }.stateIn(scope, SharingStarted.Eagerly, emptyList())
 
     private val activeJobs = mutableMapOf<String, Job>()
+    private val coverBackfillInFlight = mutableSetOf<String>()
+    private val coverBackfillMutex = Mutex()
 
     init {
         scope.launch {
@@ -200,6 +203,64 @@ class DownloadManager(
                 knownEntries = persistedEntries.value,
             )
             savedDownloads.value = scanned
+            backfillMissingCovers(scanned)
+        }
+    }
+
+    private fun backfillMissingCovers(items: List<DownloadItem>) {
+        val missing = items.filter {
+            it.status == DownloadStatus.Completed &&
+                it.coverBytes == null &&
+                it.localCoverPath.isNullOrBlank() &&
+                !it.artworkUrl.isNullOrBlank() &&
+                it.artworkUrl.startsWith("http")
+        }.take(6)
+        if (missing.isEmpty()) return
+        scope.launch {
+            var changed = false
+            val updatedEntries = persistedEntries.value.toMutableList()
+            for (item in missing) {
+                val shouldFetch = coverBackfillMutex.withLock {
+                    if (item.id in coverBackfillInFlight) false
+                    else {
+                        coverBackfillInFlight += item.id
+                        true
+                    }
+                }
+                if (!shouldFetch) continue
+                try {
+                    val artUrl = item.artworkUrl ?: continue
+                    val bytes = runCatching {
+                        httpClient.prepareGet(artUrl).execute { response ->
+                            if (!response.status.isSuccess()) return@execute null
+                            val maxCoverBytes = 4L * 1024 * 1024
+                            val packet = response.bodyAsChannel().readRemaining(maxCoverBytes + 1)
+                            try { packet.readByteArray().takeIf { it.size <= maxCoverBytes } }
+                            finally { packet.close() }
+                        }
+                    }.getOrNull() ?: continue
+                    val savedCover = historyStore.saveCoverThumbnail(item.id, bytes) ?: continue
+                    val idx = updatedEntries.indexOfFirst {
+                        it.id == item.id || (!item.savedPath.isNullOrBlank() && it.savedPath == item.savedPath)
+                    }
+                    if (idx >= 0) {
+                        updatedEntries[idx] = updatedEntries[idx].copy(localCoverPath = savedCover)
+                        changed = true
+                    }
+                } finally {
+                    coverBackfillMutex.withLock { coverBackfillInFlight -= item.id }
+                }
+            }
+            if (changed) {
+                persistedEntries.value = updatedEntries
+                historyStore.savePersisted(updatedEntries)
+                val rescanned = historyStore.scanSavedDownloads(
+                    activeDownloadFolder = downloadFolder.value,
+                    indexedFolders = localMediaLibraryCoordinator.cacheState.value.folders,
+                    knownEntries = updatedEntries,
+                )
+                savedDownloads.value = rescanned
+            }
         }
     }
 
@@ -331,6 +392,7 @@ class DownloadManager(
             scope.launch {
                 deleteSavedDownloadFile(savedPath)
                 historyStore.deleteCoverFile(coverPath)
+                offlineLyricsStore.deleteFor(savedPath)
                 historyStore.savePersisted(updated)
                 localMediaLibraryCoordinator.scheduleRefresh(reason = "download_removed")
                 refreshSavedDownloads()
@@ -435,7 +497,9 @@ class DownloadManager(
 
             // Write native metadata & cover art onto the local staged file BEFORE copying to the
             // destination so SAF content:// folders on Android also receive embedded tags (#3238, #3243).
-            val (localCoverPath, downloadedCoverBytes) = applyMetadata(item, stagedPath.name, tempDir)
+            val metadata = applyMetadata(item, stagedPath.name, tempDir)
+            val localCoverPath = metadata.localCoverPath
+            val downloadedCoverBytes = metadata.coverBytes
 
             val savedLocation = saveDownloadFile(
                 sourceFile = stagedPath,
@@ -443,6 +507,30 @@ class DownloadManager(
                 filename = filename,
                 mimeType = mimeTypeForExtension(extension)
             )
+            // Persist sidecar lyrics both next to the audio file (when possible) and in app-internal cache
+            // so offline playback ALWAYS has lyrics even on formats where container tagging fails.
+            if (!metadata.lrcText.isNullOrBlank()) {
+                offlineLyricsStore.save(
+                    lrcText = metadata.lrcText,
+                    trackId = track.id,
+                    title = item.title,
+                    artists = item.artists,
+                    savedPath = savedLocation,
+                )
+                val stagedLrc = tempDir / "${stagedPath.name.substringBeforeLast('.')}.lrc".toPath()
+                if (!targetFolder.startsWith("content:")) {
+                    runCatching {
+                        val targetDir = targetFolder.toPath()
+                        val targetLrc = targetDir / "${filename.substringBeforeLast('.')}.lrc".toPath()
+                        if (fileSystem.exists(stagedLrc)) {
+                            fileSystem.copy(stagedLrc, targetLrc)
+                        } else {
+                            fileSystem.write(targetLrc) { writeUtf8(metadata.lrcText) }
+                        }
+                    }
+                }
+                if (fileSystem.exists(stagedLrc)) runCatching { fileSystem.delete(stagedLrc) }
+            }
             // If native tagging fell back to a sidecar on a regular filesystem destination, move it too.
             val stagedSidecar = tempDir / ".${stagedPath.name}.spotube-tags.json".toPath()
             if (fileSystem.exists(stagedSidecar)) {
@@ -677,15 +765,21 @@ class DownloadManager(
         }
     }
 
-    private suspend fun applyMetadata(item: DownloadItem, filename: String, downloadDir: Path): Pair<String?, ByteArray?> {
+    private data class AppliedDownloadMetadata(
+        val localCoverPath: String? = null,
+        val coverBytes: ByteArray? = null,
+        val lrcText: String? = null,
+    )
+
+    private suspend fun applyMetadata(item: DownloadItem, filename: String, downloadDir: Path): AppliedDownloadMetadata {
         val filePath = downloadDir / filename.toPath()
         if (!fileSystem.exists(filePath)) {
             logger.w { "[Download ${item.id}] skipping metadata: $filePath does not exist" }
-            return null to null
+            return AppliedDownloadMetadata()
         }
         logger.d { "[Download ${item.id}] writing metadata to $filePath" }
 
-        val track = item.track ?: return null to null
+        val track = item.track ?: return AppliedDownloadMetadata()
 
         val coverBytes = try {
             val thumbnail = (track.thumbnails.orEmpty().ifEmpty { track.album?.thumbnails.orEmpty() })
@@ -727,8 +821,8 @@ class DownloadManager(
             logger.w(e) { "[Download ${item.id}] failed to write audio metadata for ${item.title}" }
         }
 
-        fetchAndEmbedLyrics(track, downloadDir, filename)
-        return savedCoverPath to coverBytes
+        val lrcText = fetchAndEmbedLyrics(track, downloadDir, filename)
+        return AppliedDownloadMetadata(savedCoverPath, coverBytes, lrcText)
     }
 
     suspend fun fetchLyricsForDownload(id: String): Boolean {
@@ -739,7 +833,12 @@ class DownloadManager(
             val path = explicitPath.toPath()
             val parent = path.parent
             if (parent != null && fileSystem.exists(path)) {
-                return fetchAndEmbedLyrics(track, parent, path.name)
+                val lrc = fetchAndEmbedLyrics(track, parent, path.name)
+                if (!lrc.isNullOrBlank()) {
+                    offlineLyricsStore.save(lrc, track.id, item.title, item.artists, explicitPath)
+                    return true
+                }
+                return false
             }
         }
         val targetFolder = downloadFolder.value.ifBlank { paths.getUserDownloadsDirPath() }
@@ -752,20 +851,25 @@ class DownloadManager(
                     !p.name.endsWith(".lrc") && !p.name.endsWith(".json")
             }
         }.getOrNull() ?: return false
-        return fetchAndEmbedLyrics(track, dir, matching.name)
+        val lrc = fetchAndEmbedLyrics(track, dir, matching.name)
+        if (!lrc.isNullOrBlank()) {
+            offlineLyricsStore.save(lrc, track.id, item.title, item.artists, matching.toString())
+            return true
+        }
+        return false
     }
 
     private suspend fun fetchAndEmbedLyrics(
         track: MetadataTrack,
         downloadDir: Path,
         filename: String,
-    ): Boolean {
-        val plugin = pluginManager.selectedLyricsPlugin.value ?: return false
+    ): String? {
+        val plugin = pluginManager.selectedLyricsPlugin.value ?: return null
         val lyrics = runCatching {
             pluginManager.withScope {
                 plugin.use { lyricsAPI.getLyrics(track) }
             }
-        }.getOrNull() ?: return false
+        }.getOrNull() ?: return null
 
         val lrcText = buildString {
             val synced = lyrics.syncedLyrics
@@ -782,21 +886,18 @@ class DownloadManager(
             }
         }.trim()
 
-        if (lrcText.isBlank()) return false
+        if (lrcText.isBlank()) return null
 
         val audioPath = downloadDir / filename.toPath()
-        var saved = false
         if (fileSystem.exists(audioPath)) {
             runCatching { writeAudioLyrics(audioPath.toString(), lrcText) }
-                .onSuccess { saved = true }
         }
         val baseName = filename.substringBeforeLast('.')
         val lrcPath = downloadDir / "$baseName.lrc".toPath()
         runCatching {
             fileSystem.write(lrcPath) { writeUtf8(lrcText) }
-            saved = true
         }
-        return saved
+        return lrcText
     }
 
     private fun cleanupTempFiles(id: String) {

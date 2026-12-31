@@ -65,6 +65,7 @@ import org.spotube.spotube.modules.shell.ConnectStatusViewModel
 import org.spotube.spotube.modules.jam.JamViewModel
 import org.spotube.spotube.modules.downloads.AutoDownloadService
 import org.spotube.spotube.modules.downloads.DownloadManager
+import org.spotube.spotube.modules.downloads.OfflineLyricsStore
 import org.spotube.spotube.modules.downloads.DownloadsViewModel
 import org.spotube.spotube.modules.home.HomeScreenRepository
 import org.spotube.spotube.modules.home.HomeScreenViewModel
@@ -241,6 +242,7 @@ val sharedModules = module {
     single { org.spotube.spotube.modules.update.ThemeUpdateService(get(), get(), get()) } withOptions { createdAtStart() }
 
     // Downloads
+    singleOf(::OfflineLyricsStore)
     singleOf(::DownloadManager)
     single { AutoDownloadService(get(), get(), get(), get()) } withOptions { createdAtStart() }
     viewModelOf(::DownloadsViewModel)
@@ -370,7 +372,7 @@ val sharedModules = module {
 
     single { DiscordRpcService(get(), get()) } withOptions { createdAtStart() }
     single { RivoCatalogService(get(), get()) }
-    single { RivoConnectService(get(), get(), get(), get()) } withOptions { createdAtStart() }
+    single { RivoConnectService(get(), get(), get(), get(), get()) } withOptions { createdAtStart() }
     viewModelOf(::RivoConnectViewModel)
     single { org.spotube.spotube.core.audioplayer.equalizer.EqualizerService(get(), get(), get()) } withOptions { createdAtStart() }
     single { org.spotube.spotube.core.audioplayer.output.AudioOutputService(get(), get()) } withOptions { createdAtStart() }

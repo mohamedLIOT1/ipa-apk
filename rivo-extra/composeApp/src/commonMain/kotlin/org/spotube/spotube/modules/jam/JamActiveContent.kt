@@ -112,7 +112,7 @@ internal fun JamActiveSessionContent(
                     .weight(1f)
                     .height(40.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF162220))
+                    .background(Color(0xFF1D232A))
                     .border(1.dp, JamCardBorder, RoundedCornerShape(10.dp))
                     .clickable(onClick = onCopyCode),
                 horizontalArrangement = Arrangement.Center,
@@ -161,7 +161,7 @@ internal fun JamActiveSessionContent(
                 .padding(top = 4.dp)
                 .height(38.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF162220))
+                .background(Color(0xFF1D232A))
                 .border(1.dp, JamTeal.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
                 .clickable(onClick = onInviteInChat),
             horizontalArrangement = Arrangement.Center,
@@ -313,7 +313,7 @@ internal fun JamActiveSessionContent(
                     .fillMaxWidth()
                     .height(4.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(Color(0xFF21312D))
+                    .background(Color(0xFF2C343D))
             ) {
                 Box(
                     modifier = Modifier

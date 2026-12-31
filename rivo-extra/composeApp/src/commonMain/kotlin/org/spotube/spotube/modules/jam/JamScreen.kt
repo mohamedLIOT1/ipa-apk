@@ -56,13 +56,13 @@ import org.spotube.spotube.core.navigation.Routes
 import org.spotube.spotube.modules.settings.sections.JamNameSettingCard
 import org.spotube.spotube.modules.shell.LocalAppShellBottomInset
 
-internal val JamBg = Color(0xFF0A1110)
-internal val JamCard = Color(0xFF111917)
-internal val JamCardBorder = Color(0xFF21312D)
+internal val JamBg = Color(0xFF0F1215)
+internal val JamCard = Color(0xFF161A1F)
+internal val JamCardBorder = Color(0xFF2C343D)
 internal val JamTeal = Color(0xFF17A398)
 internal val JamAmber = Color(0xFFF59E0B)
-internal val JamInk = Color(0xFF0B1110)
-internal val JamMuted = Color(0xFF8AA09B)
+internal val JamInk = Color(0xFF0E1012)
+internal val JamMuted = Color(0xFF94A3B8)
 internal val JamRed = Color(0xFFEF4444)
 
 @Composable
@@ -151,7 +151,7 @@ fun JamScreen(
                 modifier = Modifier
                     .size(32.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF162220))
+                    .background(Color(0xFF1D232A))
                     .border(1.dp, JamCardBorder, RoundedCornerShape(10.dp))
                     .clickable { navigationCommands.pop() },
                 contentAlignment = Alignment.Center,
@@ -169,7 +169,7 @@ fun JamScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(Color(0xFF182623))
+                .background(Color(0xFF262D35))
         )
 
         Column(
@@ -322,7 +322,7 @@ private fun JamInactiveSetupContent(
                 .fillMaxWidth()
                 .height(44.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(if (state.canCreate && !state.isBusy) JamTeal else Color(0xFF1F312D))
+                .background(if (state.canCreate && !state.isBusy) JamTeal else Color(0xFF262D35))
                 .clickable(enabled = state.canCreate && !state.isBusy, onClick = onCreate),
             contentAlignment = Alignment.Center,
         ) {

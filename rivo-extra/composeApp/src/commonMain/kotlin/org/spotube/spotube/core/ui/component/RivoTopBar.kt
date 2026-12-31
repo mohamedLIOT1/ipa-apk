@@ -102,7 +102,7 @@ object RivoTopBarSearchBridge {
 private val RivoTeal = Color(0xFF17A398)
 private val RivoAmber = Color(0xFFF59E0B)
 private val RivoSky = Color(0xFF38BDF8)
-private val RivoInk = Color(0xFF0B1110)
+private val RivoInk = Color(0xFF0E1012)
 
 @Composable
 fun RivoTopBar(
@@ -427,7 +427,7 @@ fun RivoTopBar(
                             AppIcon(
                                 imageVector = FeatherIcons.X,
                                 contentDescription = "Close menu",
-                                tint = Color(0xFF8AA09B),
+                                tint = Color(0xFF94A3B8),
                                 modifier = Modifier.size(15.dp),
                             )
                         }

@@ -200,8 +200,19 @@ private fun ColumnScope.LyricsBody(uiState: LyricsUiState, viewModel: LyricsView
 }
 
 @Composable
-private fun CoverArt(url: String, size: Dp, radius: Dp, elevation: Dp, modifier: Modifier = Modifier) {
+private fun CoverArt(
+    url: String,
+    coverBytes: ByteArray?,
+    localCoverPath: String?,
+    size: Dp,
+    radius: Dp,
+    elevation: Dp,
+    modifier: Modifier = Modifier,
+) {
     val colors = MillenniumTheme.colors
+    val model: Any? = coverBytes?.takeIf { it.isNotEmpty() }
+        ?: localCoverPath?.takeIf { it.isNotBlank() }
+        ?: url.takeIf { it.isNotBlank() }
     Box(
         modifier = modifier
             .size(size)
@@ -214,7 +225,7 @@ private fun CoverArt(url: String, size: Dp, radius: Dp, elevation: Dp, modifier:
             )
     ) {
         AsyncImage(
-            model = url.takeIf { it.isNotBlank() },
+            model = model,
             contentDescription = null,
             modifier = Modifier.fillMaxSize(),
             contentScale = ContentScale.Crop
@@ -231,6 +242,8 @@ private fun TrackPane(uiState: LyricsUiState, modifier: Modifier = Modifier) {
     ) {
         CoverArt(
             url = uiState.coverUrl,
+            coverBytes = uiState.coverBytes,
+            localCoverPath = uiState.localCoverPath,
             size = 280.dp,
             radius = 24.dp,
             elevation = 14.dp
@@ -263,7 +276,14 @@ private fun CompactTrackHeader(uiState: LyricsUiState, modifier: Modifier = Modi
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        CoverArt(url = uiState.coverUrl, size = 48.dp, radius = 12.dp, elevation = 4.dp)
+        CoverArt(
+            url = uiState.coverUrl,
+            coverBytes = uiState.coverBytes,
+            localCoverPath = uiState.localCoverPath,
+            size = 48.dp,
+            radius = 12.dp,
+            elevation = 4.dp
+        )
         Column(Modifier.weight(1f)) {
             Text(
                 text = uiState.trackTitle,

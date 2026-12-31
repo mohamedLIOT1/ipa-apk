@@ -126,7 +126,7 @@ internal fun RivoModalHeader(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF162220))
+                        .background(Color(0xFF1D232A))
                         .border(1.dp, RivoBorder, RoundedCornerShape(10.dp))
                         .clickable(onClick = onClose),
                     contentAlignment = Alignment.Center,
@@ -144,7 +144,7 @@ internal fun RivoModalHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(Color(0xFF182623))
+                .background(Color(0xFF262D35))
         )
     }
 }
@@ -167,7 +167,7 @@ internal fun RivoAvatar(
             modifier = Modifier
                 .size(size)
                 .clip(shape)
-                .background(Color(0xFF182824))
+                .background(Color(0xFF1D232A))
                 .border(borderWidth, borderColor, shape),
             contentAlignment = Alignment.Center,
         ) {
@@ -307,7 +307,7 @@ internal fun RivoLoginCard(
                 .fillMaxWidth()
                 .height(44.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(if (canSubmit) RivoTeal else Color(0xFF1F312D))
+                .background(if (canSubmit) RivoTeal else Color(0xFF262D35))
                 .clickable(enabled = canSubmit) {
                     if (isSignUp && onRegister != null) {
                         onRegister(

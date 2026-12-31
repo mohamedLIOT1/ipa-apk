@@ -155,7 +155,7 @@ fun RivoAccountPlaylistScreen(
                 )
             }
         }
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF182623)))
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF262D35)))
 
         if (isLoading) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -197,7 +197,7 @@ fun RivoAccountPlaylistScreen(
                             modifier = Modifier
                                 .size(76.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF172724)),
+                                .background(Color(0xFF1D232A)),
                             contentAlignment = Alignment.Center,
                         ) {
                             val cover = detail?.resolvedCover.orEmpty()
@@ -259,7 +259,7 @@ fun RivoAccountPlaylistScreen(
                                 .weight(1f)
                                 .height(40.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF162220))
+                                .background(Color(0xFF1D232A))
                                 .border(1.dp, RivoBorder, RoundedCornerShape(10.dp))
                                 .clickable(enabled = tracks.isNotEmpty()) {
                                     scope.launch {
@@ -325,7 +325,7 @@ internal fun RivoTrackListRow(
             modifier = Modifier
                 .size(42.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF172724)),
+                .background(Color(0xFF1D232A)),
             contentAlignment = Alignment.Center,
         ) {
             if (track.resolvedCover.isNotBlank()) {

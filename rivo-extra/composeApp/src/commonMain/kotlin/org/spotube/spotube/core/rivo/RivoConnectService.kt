@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import okio.FileSystem
@@ -29,6 +30,7 @@ import org.spotube.spotube.core.audioplayer.AudioPlayerInterface
 import org.spotube.spotube.core.audioplayer.PlayerState
 import org.spotube.spotube.core.network.HttpClientFactory
 import org.spotube.spotube.core.paths.Paths
+import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.modules.settings.SettingsRepository
 
 class RivoConnectService(
@@ -36,6 +38,7 @@ class RivoConnectService(
     private val audioPlayer: AudioPlayerInterface,
     private val settingsRepository: SettingsRepository,
     private val paths: Paths,
+    private val downloadManager: DownloadManager,
 ) {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val json = Json { ignoreUnknownKeys = true; isLenient = true }
@@ -138,33 +141,67 @@ class RivoConnectService(
         }
     }
 
+    private data class PlaybackPresenceKey(
+        val token: String,
+        val discordEnabled: Boolean,
+        val playerState: PlayerState,
+        val mediaUrl: String?,
+        val mediaTitle: String?,
+        val mediaArtist: String?,
+        val mediaCover: String?,
+        val hasDuration: Boolean,
+    )
+
     private fun observePlaybackForDiscordSync() {
         scope.launch {
             combine(
                 settingsRepository.userSettings,
                 audioPlayer.playerStateFlow,
                 audioPlayer.currentMediaItemFlow,
-            ) { settings, playerState, mediaItem ->
-                Triple(settings, playerState, mediaItem)
+                audioPlayer.durationFlow.map { it.inWholeSeconds > 0 }.distinctUntilChanged(),
+            ) { settings, playerState, mediaItem, hasDuration ->
+                PlaybackPresenceKey(
+                    token = settings.rivoAuthToken,
+                    discordEnabled = settings.rivoDiscordSyncEnabled,
+                    playerState = playerState,
+                    mediaUrl = mediaItem?.url,
+                    mediaTitle = mediaItem?.title,
+                    mediaArtist = mediaItem?.artist,
+                    mediaCover = mediaItem?.coverURL,
+                    hasDuration = hasDuration,
+                )
             }
-                .distinctUntilChanged { a, b ->
-                    a.first.rivoAuthToken == b.first.rivoAuthToken &&
-                        a.first.rivoDiscordSyncEnabled == b.first.rivoDiscordSyncEnabled &&
-                        a.second == b.second &&
-                        a.third?.url == b.third?.url &&
-                        a.third?.title == b.third?.title
-                }
-                .collect { (settings, playerState, mediaItem) ->
-                    val token = settings.rivoAuthToken
-                    if (token.isBlank() || !settings.rivoDiscordSyncEnabled) return@collect
-                    val isPlaying = playerState == PlayerState.PLAYING
-                    val track = mediaItem?.let {
+                .distinctUntilChanged()
+                .collect { key ->
+                    val token = key.token
+                    if (token.isBlank() || !key.discordEnabled) return@collect
+                    val mediaItem = audioPlayer.currentMediaItemFlow.value
+                    val isPlaying = key.playerState == PlayerState.PLAYING
+                    val track = mediaItem?.let { item ->
+                        val isLocal = !item.url.startsWith("http://", ignoreCase = true) &&
+                            !item.url.startsWith("https://", ignoreCase = true)
+                        val localMatch = if (isLocal || item.coverURL.isBlank()) {
+                            downloadManager.downloadsFlow.value.firstOrNull { it.savedPath == item.url }
+                                ?: downloadManager.findLocalDownload(
+                                    trackId = "",
+                                    title = item.title,
+                                    artists = item.artist.split(',').map(String::trim).filter(String::isNotBlank),
+                                )
+                        } else null
+                        val resolvedId = localMatch?.trackId?.takeIf { it.isNotBlank() }
+                            ?: if (isLocal) item.title.trim().lowercase().replace(Regex("\\s+"), "-") else item.url
+                        val resolvedCover = item.coverURL.takeIf { it.startsWith("http", ignoreCase = true) }
+                            ?: localMatch?.artworkUrl?.takeIf { it.startsWith("http", ignoreCase = true) }
+                            .orEmpty()
+                        val playerDurSec = audioPlayer.durationFlow.value.inWholeSeconds.toDouble()
+                        val resolvedDurSec = if (playerDurSec > 0.0) playerDurSec
+                            else ((localMatch?.durationMs ?: 0L) / 1000.0)
                         RivoListeningTrackPayload(
-                            id = it.url,
-                            title = it.title,
-                            artist = it.artist,
-                            cover = it.coverURL,
-                            duration = audioPlayer.durationFlow.value.inWholeSeconds.toDouble(),
+                            id = resolvedId,
+                            title = item.title,
+                            artist = item.artist,
+                            cover = resolvedCover,
+                            duration = resolvedDurSec,
                             isPlaying = isPlaying,
                         )
                     }

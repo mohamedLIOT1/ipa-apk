@@ -210,7 +210,7 @@ internal fun RivoChatThreadContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(Color(0xFF182623))
+                .background(Color(0xFF262D35))
         )
 
         // Messages List

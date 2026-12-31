@@ -93,11 +93,11 @@ internal const val MODERN_JSON = """
     "rowH":  { "type": "number", "value": ["match", "{params.density}", { "compact": 44, "comfortable": 56, "spacious": 68 }] },
     "rowPadH": { "type": "number", "value": ["match", "{params.density}", { "compact": 10, "comfortable": 14, "spacious": 18 }] },
     "rowPadV": { "type": "number", "value": ["match", "{params.density}", { "compact": 6, "comfortable": 10, "spacious": 14 }] },
-    "bg":        { "type": "color", "value": { "light": "#f4ede1", "dark": "#082621" } },
-    "fg":        { "type": "color", "value": { "light": "#0b1110", "dark": "#fdfbf7" } },
-    "muted":     { "type": "color", "value": { "light": "#ede5d3", "dark": "#182320" } },
-    "mutedFg":   { "type": "color", "value": { "light": "#6b7280", "dark": "#9ca3af" } },
-    "border":    { "type": "color", "value": { "light": "#0b1110", "dark": "#0b1110" } },
+    "bg":        { "type": "color", "value": { "light": "#f4ede1", "dark": "#0f1215" } },
+    "fg":        { "type": "color", "value": { "light": "#0b1110", "dark": "#f8fafc" } },
+    "muted":     { "type": "color", "value": { "light": "#ede5d3", "dark": "#1b2026" } },
+    "mutedFg":   { "type": "color", "value": { "light": "#6b7280", "dark": "#94a3b8" } },
+    "border":    { "type": "color", "value": { "light": "#0b1110", "dark": "#2c343d" } },
     "primary":   { "type": "color", "value": ["match", "{params.accent}", {
       "teal":    { "light": "#17a398", "dark": "#17a398" },
       "mint":    { "light": "#26c4b7", "dark": "#26c4b7" },
@@ -111,18 +111,18 @@ internal const val MODERN_JSON = """
     "destructiveFg": { "type": "color", "default": "#fdfbf7" },
     "destructiveHover": { "type": "color", "value": ["alpha", "{vars.destructive}", 0.9] },
     "ring":      { "type": "color", "value": { "light": "#17a398", "dark": "#26c4b7" } },
-    "wash":      { "type": "color", "value": { "light": "#0b11100f", "dark": "#26c4b71a" } },
-    "shadow":    { "type": "color", "value": { "light": "#0b1110", "dark": "#0b1110" } }
+    "wash":      { "type": "color", "value": { "light": "#0b11100f", "dark": "#26c4b71f" } },
+    "shadow":    { "type": "color", "value": { "light": "#0b1110", "dark": "#000000" } }
   },
 
   "tokens": {
     "color": {
       "background": "{vars.bg}", "surface": "{vars.bg}", "inset": "{vars.muted}",
-      "raised": { "light": "#fdfbf7", "dark": "#141d1b" },
+      "raised": { "light": "#fdfbf7", "dark": "#161a1f" },
       "text": "{vars.fg}", "muted": "{vars.mutedFg}", "border": "{vars.border}", "highlight": "{vars.none}",
       "accent": "{vars.primary}", "accentTop": "{vars.primary}", "accentBottom": "{vars.primary}", "onAccent": "{vars.primaryFg}",
-      "success": { "light": "#17a398", "dark": "#26c4b7" }, "danger": { "light": "#dc2626", "dark": "#dc2626" },
-      "scrim": "#051916cc"
+      "success": { "light": "#17a398", "dark": "#26c4b7" }, "danger": { "light": "#dc2626", "dark": "#ef4444" },
+      "scrim": "#000000b3"
     },
     "shape": { "small": "{vars.rSm}", "medium": "{vars.r}", "large": "{vars.rLg}" },
     "interaction": { "lighting": false },
@@ -485,7 +485,7 @@ internal const val MODERN_JSON = """
     "mediaCard": {
       "variants": {
         "root": {
-          "base": { "background": { "light": "#fdfbf7", "dark": "#141d1b" }, "shape": "{vars.rLg}", "borderColor": "{vars.border}", "borderWidth": 2 },
+          "base": { "background": { "light": "#fdfbf7", "dark": "#161a1f" }, "shape": "{vars.rLg}", "borderColor": "{vars.border}", "borderWidth": 1 },
           "states": {
             "hovered": { "highlightBackground": ["gradient", "{vars.wash}", "{vars.wash}"], "borderColor": "{vars.ring}", "borderWidth": 2, "shadowElevation": 0, "innerGlowColor": "{vars.none}" },
             "pressed": { "highlightBackground": ["gradient", "{vars.wash}", "{vars.wash}"], "borderColor": "{vars.border}", "borderWidth": 2, "shadowElevation": 0, "innerGlowColor": "{vars.none}", "scale": 1 },
@@ -507,11 +507,11 @@ internal const val MODERN_JSON = """
       }
     },
 
-    "mediaArtwork": { "base": { "shape": "{vars.r}", "background": "{vars.muted}", "borderColor": "{vars.border}", "borderWidth": 2 } },
+    "mediaArtwork": { "base": { "shape": "{vars.r}", "background": "{vars.muted}", "borderColor": "{vars.border}", "borderWidth": 1 } },
 
     "floatingPlayer": {
       "variants": {
-        "root": { "base": { "background": { "light": "#fdfbf7", "dark": "#141d1b" }, "shape": ["{vars.rXl}", "{vars.rXl}", 0, 0], "borderColor": "{vars.border}", "borderWidth": 2, "shadowElevation": 0 } },
+        "root": { "base": { "background": { "light": "#fdfbf7", "dark": "#161a1f" }, "shape": ["{vars.rXl}", "{vars.rXl}", 0, 0], "borderColor": "{vars.border}", "borderWidth": 1, "shadowElevation": 0 } },
         "artwork": { "base": { "shape": "{vars.r}", "background": "{vars.muted}" } },
         "info": { "base": { "titleStyle": { "fontWeight": 700 } } }
       }
@@ -526,7 +526,7 @@ internal const val MODERN_JSON = """
 
     "expandedPlayer": {
       "variants": {
-        "artwork": { "base": { "shape": "{vars.rXl}", "background": "{vars.muted}", "borderColor": "{vars.border}", "borderWidth": 2 } },
+        "artwork": { "base": { "shape": "{vars.rXl}", "background": "{vars.muted}", "borderColor": "{vars.border}", "borderWidth": 1 } },
         "info": { "base": { "titleStyle": { "fontWeight": 700 } } },
         "lyrics": { "base": { "shadowElevation": 0 } }
       }

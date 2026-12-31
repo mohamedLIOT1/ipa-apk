@@ -72,10 +72,10 @@ import org.spotube.spotube.resources.iconsax.IconsaxTrash
 import spotube.composeapp.generated.resources.*
 
 private val DownloadTeal = Color(0xFF1ED7B5)
-private val DownloadInk = Color(0xFF0B1110)
-private val DownloadCard = Color(0xFF111917)
-private val DownloadBorder = Color(0xFF21312D)
-private val DownloadMuted = Color(0xFF8AA09B)
+private val DownloadInk = Color(0xFF0E1012)
+private val DownloadCard = Color(0xFF161A1F)
+private val DownloadBorder = Color(0xFF2C343D)
+private val DownloadMuted = Color(0xFF94A3B8)
 
 private enum class DownloadsFilter { All, Albums, Playlists }
 

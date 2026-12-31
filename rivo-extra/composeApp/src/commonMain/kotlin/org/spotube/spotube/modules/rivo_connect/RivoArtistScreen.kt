@@ -138,7 +138,7 @@ fun RivoArtistScreen(
                 )
             }
         }
-        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF182623)))
+        Box(modifier = Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF262D35)))
 
         if (isLoading) {
             Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -249,7 +249,7 @@ fun RivoArtistScreen(
                                 .weight(1f)
                                 .height(40.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF162220))
+                                .background(Color(0xFF1D232A))
                                 .border(1.dp, RivoBorder, RoundedCornerShape(10.dp))
                                 .clickable(enabled = tracks.isNotEmpty()) {
                                     scope.launch {

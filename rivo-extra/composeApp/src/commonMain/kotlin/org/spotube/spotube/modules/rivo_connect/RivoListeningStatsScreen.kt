@@ -266,7 +266,7 @@ fun RivoListeningStatsScreen(
                             .weight(1f)
                             .height(34.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (!showAllTime) Color(0xFF18312B) else Color.Transparent)
+                            .background(if (!showAllTime) Color(0xFF162A29) else Color.Transparent)
                             .clickable { showAllTime = false },
                         contentAlignment = Alignment.Center,
                     ) {

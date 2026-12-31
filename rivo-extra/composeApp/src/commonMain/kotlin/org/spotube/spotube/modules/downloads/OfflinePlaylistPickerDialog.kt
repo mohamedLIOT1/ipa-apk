@@ -46,8 +46,8 @@ private val PickerBg = Color(0xFF0E1816)
 private val PickerCard = Color(0xFF14211E)
 private val PickerBorder = Color(0xFF233531)
 private val PickerTeal = Color(0xFF1ED7B5)
-private val PickerInk = Color(0xFF0B1110)
-private val PickerMuted = Color(0xFF8AA09B)
+private val PickerInk = Color(0xFF0E1012)
+private val PickerMuted = Color(0xFF94A3B8)
 
 @Composable
 internal fun OfflinePlaylistPickerDialog(

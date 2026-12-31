@@ -724,7 +724,7 @@ private fun RivoAccountPlaylistRow(
             modifier = Modifier
                 .size(44.dp)
                 .clip(RoundedCornerShape(9.dp))
-                .background(Color(0xFF172724)),
+                .background(Color(0xFF1D232A)),
             contentAlignment = Alignment.Center,
         ) {
             if (playlist.resolvedCover.isNotBlank()) {

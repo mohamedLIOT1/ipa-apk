@@ -85,7 +85,7 @@ fun RivoFriendActivityScreen(
                     modifier = Modifier
                         .size(32.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF162220))
+                        .background(Color(0xFF1D232A))
                         .border(1.dp, RivoBorder, RoundedCornerShape(10.dp))
                         .clickable { viewModel.refreshFriendsActivity() },
                     contentAlignment = Alignment.Center,
@@ -283,7 +283,7 @@ private fun FriendActivityRadarCard(
                 modifier = Modifier
                     .size(42.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFF172724)),
+                    .background(Color(0xFF1D232A)),
                 contentAlignment = Alignment.Center,
             ) {
                 val cover = track?.resolvedCover.orEmpty()

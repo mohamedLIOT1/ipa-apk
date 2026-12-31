@@ -56,12 +56,12 @@ import org.spotube.spotube.modules.downloads.OfflinePlaylistPickerDialog
 import org.spotube.spotube.modules.library.local.LocalPlaylistRepository
 import org.spotube.spotube.modules.library.local.decodeLocalCoverBase64
 
-private val OffCard = Color(0xFF111917)
-private val OffBorder = Color(0xFF21312D)
+private val OffCard = Color(0xFF161A1F)
+private val OffBorder = Color(0xFF2C343D)
 private val OffTeal = Color(0xFF1ED7B5)
 private val OffAmber = Color(0xFFF59E0B)
-private val OffInk = Color(0xFF0B1110)
-private val OffMuted = Color(0xFF8AA09B)
+private val OffInk = Color(0xFF0E1012)
+private val OffMuted = Color(0xFF94A3B8)
 
 internal data class OfflineAlbumGroup(
     val key: String,

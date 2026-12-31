@@ -112,7 +112,7 @@ private fun CompactSettingsScreen(settingsViewModel: SettingsViewModel) {
     }
     val statusInsets = WindowInsets.statusBars.asPaddingValues()
 
-    Column(modifier = Modifier.fillMaxSize().background(Color(0xFF0A1110))) {
+    Column(modifier = Modifier.fillMaxSize().background(Color(0xFF0F1215))) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -146,8 +146,8 @@ private fun CompactSettingsScreen(settingsViewModel: SettingsViewModel) {
                 modifier = Modifier
                     .size(32.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF162220))
-                    .border(1.dp, Color(0xFF21312D), RoundedCornerShape(10.dp))
+                    .background(Color(0xFF1D232A))
+                    .border(1.dp, Color(0xFF2C343D), RoundedCornerShape(10.dp))
                     .clickable { navigatorCommands.pop() },
                 contentAlignment = Alignment.Center,
             ) {
@@ -159,7 +159,7 @@ private fun CompactSettingsScreen(settingsViewModel: SettingsViewModel) {
                 )
             }
         }
-        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 0.dp).background(Color(0xFF182623)))
+        Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 0.dp).background(Color(0xFF262D35)))
         CompactSettingsContent(
             settings = settingsState,
             settingsViewModel = settingsViewModel,

@@ -164,7 +164,7 @@ fun LibraryPlaylistsScreen(
                                     if (followedArtists.isNotEmpty()) {
                                         Text(
                                             text = "FOLLOWED ARTISTS (${followedArtists.size})",
-                                            color = Color(0xFF8AA09B),
+                                            color = Color(0xFF94A3B8),
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Black,
                                             letterSpacing = 0.7.sp,
@@ -184,7 +184,7 @@ fun LibraryPlaylistsScreen(
                                                         modifier = Modifier
                                                             .size(62.dp)
                                                             .clip(CircleShape)
-                                                            .background(Color(0xFF172724))
+                                                            .background(Color(0xFF1D232A))
                                                             .border(1.5.dp, Color(0xFF17A398), CircleShape),
                                                         contentAlignment = Alignment.Center,
                                                     ) {
@@ -242,8 +242,8 @@ fun LibraryPlaylistsScreen(
                                                         modifier = Modifier
                                                             .weight(1f)
                                                             .clip(RoundedCornerShape(12.dp))
-                                                            .background(Color(0xFF111917))
-                                                            .border(1.dp, Color(0xFF21312D), RoundedCornerShape(12.dp))
+                                                            .background(Color(0xFF161A1F))
+                                                            .border(1.dp, Color(0xFF2C343D), RoundedCornerShape(12.dp))
                                                             .clickable {
                                                                 navigationCommands.navigateTo(Routes.RivoPlaylist(pl.id))
                                                             }
@@ -255,7 +255,7 @@ fun LibraryPlaylistsScreen(
                                                                 .fillMaxWidth()
                                                                 .size(96.dp)
                                                                 .clip(RoundedCornerShape(8.dp))
-                                                                .background(Color(0xFF172724)),
+                                                                .background(Color(0xFF1D232A)),
                                                             contentAlignment = Alignment.Center,
                                                         ) {
                                                             if (pl.resolvedCover.isNotBlank()) {
@@ -289,13 +289,13 @@ fun LibraryPlaylistsScreen(
                                                         ) {
                                                             Text(
                                                                 text = "${pl.trackIds.size} TRACKS",
-                                                                color = Color(0xFF8AA09B),
+                                                                color = Color(0xFF94A3B8),
                                                                 fontSize = 9.sp,
                                                                 fontWeight = FontWeight.Bold,
                                                             )
                                                             Text(
                                                                 text = if (pl.isPublic) "PUB" else "PRIV",
-                                                                color = if (pl.isPublic) Color(0xFF1ED7B5) else Color(0xFF8AA09B),
+                                                                color = if (pl.isPublic) Color(0xFF1ED7B5) else Color(0xFF94A3B8),
                                                                 fontSize = 8.5.sp,
                                                                 fontWeight = FontWeight.Black,
                                                             )
