@@ -38,6 +38,12 @@ enum class DownloadFolderLocation {
     APP_CACHE
 }
 
+enum class AutoDownloadMode {
+    OFF,
+    AT_70_PERCENT,
+    ON_COMPLETE
+}
+
 @Serializable
 data class UserSettings(
     // Language and Region
@@ -109,6 +115,7 @@ data class UserSettings(
             AudioQuality.Lossy(bitrate = 256_000))
     ),
     val downloadMusicQuality: AudioQuality = AudioQuality.Lossy(bitrate = 256_000),
+    val autoDownloadOnListen: AutoDownloadMode = AutoDownloadMode.OFF,
 
     // Desktop
     val minimizeToTray: Boolean = false,

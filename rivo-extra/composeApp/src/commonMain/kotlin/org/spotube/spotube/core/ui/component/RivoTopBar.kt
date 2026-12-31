@@ -109,6 +109,7 @@ fun RivoTopBar(
     navigationCommands: NavigationCommands,
     modifier: Modifier = Modifier,
     isOnSearchScreen: Boolean = false,
+    showSearchBar: Boolean = true,
     settingsRepository: SettingsRepository = koinInject(),
     rivoConnectService: RivoConnectService = koinInject(),
 ) {
@@ -157,119 +158,121 @@ fun RivoTopBar(
                 )
             }
 
-            // Center: Search Bar
-            // - Outside Search screen: tapping immediately opens Search & focuses keyboard!
-            // - On Search screen: live BasicTextField with instant auto-focus.
-            val topBarQuery by RivoTopBarSearchBridge.query.collectAsStateWithLifecycle()
-            if (!isOnSearchScreen) {
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(fieldBg)
-                        .border(1.dp, fieldBorder, RoundedCornerShape(10.dp))
-                        .clickable {
-                            RivoTopBarSearchBridge.requestFocus()
-                            navigationCommands.navigateTo(Routes.Search)
-                        }
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    AppIcon(
-                        imageVector = FeatherIcons.Search,
-                        contentDescription = "Search",
-                        tint = subtleText,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        text = topBarQuery.ifBlank { "Search songs, artists..." },
-                        fontSize = 12.sp,
-                        color = if (topBarQuery.isBlank()) subtleText else primaryText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
+            // Center: Search Bar (hidden on screens like Quran that have their own dedicated search)
+            if (!showSearchBar) {
+                Box(modifier = Modifier.weight(1f))
             } else {
-                val focusRequested by RivoTopBarSearchBridge.focusRequested.collectAsStateWithLifecycle()
-                val focusRequester = remember { FocusRequester() }
-                val keyboardController = LocalSoftwareKeyboardController.current
-                var textFieldValue by remember {
-                    mutableStateOf(
-                        TextFieldValue(text = topBarQuery, selection = TextRange(topBarQuery.length))
-                    )
-                }
-                LaunchedEffect(topBarQuery) {
-                    if (textFieldValue.text != topBarQuery) {
-                        textFieldValue = TextFieldValue(
-                            text = topBarQuery,
-                            selection = TextRange(topBarQuery.length),
+                val topBarQuery by RivoTopBarSearchBridge.query.collectAsStateWithLifecycle()
+                if (!isOnSearchScreen) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(fieldBg)
+                            .border(1.dp, fieldBorder, RoundedCornerShape(10.dp))
+                            .clickable {
+                                RivoTopBarSearchBridge.requestFocus()
+                                navigationCommands.navigateTo(Routes.Search)
+                            }
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        AppIcon(
+                            imageVector = FeatherIcons.Search,
+                            contentDescription = "Search",
+                            tint = subtleText,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = topBarQuery.ifBlank { "Search songs, artists..." },
+                            fontSize = 12.sp,
+                            color = if (topBarQuery.isBlank()) subtleText else primaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
                         )
                     }
-                }
-                LaunchedEffect(focusRequested) {
-                    if (focusRequested) {
-                        yield()
-                        runCatching { focusRequester.requestFocus() }
-                        keyboardController?.show()
-                        RivoTopBarSearchBridge.consumeFocusRequest()
+                } else {
+                    val focusRequested by RivoTopBarSearchBridge.focusRequested.collectAsStateWithLifecycle()
+                    val focusRequester = remember { FocusRequester() }
+                    val keyboardController = LocalSoftwareKeyboardController.current
+                    var textFieldValue by remember {
+                        mutableStateOf(
+                            TextFieldValue(text = topBarQuery, selection = TextRange(topBarQuery.length))
+                        )
                     }
-                }
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(fieldBg)
-                        .border(1.dp, RivoTeal.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    AppIcon(
-                        imageVector = FeatherIcons.Search,
-                        contentDescription = "Search",
-                        tint = RivoTeal,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
-                        if (textFieldValue.text.isEmpty()) {
-                            Text(
-                                text = "Search songs, artists...",
-                                fontSize = 12.sp,
-                                color = subtleText,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
+                    LaunchedEffect(topBarQuery) {
+                        if (textFieldValue.text != topBarQuery) {
+                            textFieldValue = TextFieldValue(
+                                text = topBarQuery,
+                                selection = TextRange(topBarQuery.length),
                             )
                         }
-                        BasicTextField(
-                            value = textFieldValue,
-                            onValueChange = { nextValue ->
-                                textFieldValue = nextValue
-                                RivoTopBarSearchBridge.setQuery(nextValue.text)
-                            },
-                            singleLine = true,
-                            textStyle = TextStyle(
-                                color = primaryText,
-                                fontSize = 12.sp,
-                            ),
-                            cursorBrush = SolidColor(RivoTeal),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester),
-                        )
                     }
-                    if (topBarQuery.isNotEmpty()) {
+                    LaunchedEffect(focusRequested) {
+                        if (focusRequested) {
+                            yield()
+                            runCatching { focusRequester.requestFocus() }
+                            keyboardController?.show()
+                            RivoTopBarSearchBridge.consumeFocusRequest()
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(fieldBg)
+                            .border(1.dp, RivoTeal.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         AppIcon(
-                            imageVector = FeatherIcons.X,
-                            contentDescription = "Clear search",
-                            tint = subtleText,
-                            modifier = Modifier
-                                .size(14.dp)
-                                .clickable { RivoTopBarSearchBridge.setQuery("") },
+                            imageVector = FeatherIcons.Search,
+                            contentDescription = "Search",
+                            tint = RivoTeal,
+                            modifier = Modifier.size(14.dp),
                         )
+                        Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (textFieldValue.text.isEmpty()) {
+                                Text(
+                                    text = "Search songs, artists...",
+                                    fontSize = 12.sp,
+                                    color = subtleText,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            BasicTextField(
+                                value = textFieldValue,
+                                onValueChange = { nextValue ->
+                                    textFieldValue = nextValue
+                                    RivoTopBarSearchBridge.setQuery(nextValue.text)
+                                },
+                                singleLine = true,
+                                textStyle = TextStyle(
+                                    color = primaryText,
+                                    fontSize = 12.sp,
+                                ),
+                                cursorBrush = SolidColor(RivoTeal),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(focusRequester),
+                            )
+                        }
+                        if (topBarQuery.isNotEmpty()) {
+                            AppIcon(
+                                imageVector = FeatherIcons.X,
+                                contentDescription = "Clear search",
+                                tint = subtleText,
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clickable { RivoTopBarSearchBridge.setQuery("") },
+                            )
+                        }
                     }
                 }
             }

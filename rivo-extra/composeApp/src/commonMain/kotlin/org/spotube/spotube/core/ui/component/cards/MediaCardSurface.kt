@@ -32,7 +32,9 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.lerp
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.compositionLocalOf
 import org.spotube.spotube.core.ui.theming.engine.AppComponents
 import org.spotube.spotube.core.ui.theming.engine.AppSlots
 import org.spotube.spotube.core.ui.theming.engine.AppState
@@ -79,8 +81,10 @@ internal fun MediaCardSurface(
     val highlight by animateFloatAsState(if (active != null) 1f else 0f, tween(hot.transitionMillis))
     val scale by animateFloatAsState(if (active == AppState.Pressed) hot.scale else rest.scale, tween(rest.scaleMillis))
     val shape = rest.shape
+    val fillWidth = LocalMediaCardFillWidth.current
     Box(
-        modifier.width(rest.width)
+        modifier
+            .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier.width(rest.width))
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .millenniumSurface(
                 background = rest.background ?: Transparent,
@@ -135,6 +139,9 @@ internal fun MediaCardSurface(
             )
     ) { content(hovered || focused || groupFocused) }
 }
+
+/** When true (e.g. inside a Library 2-column grid), cards fill their cell instead of using the theme's fixed width. */
+internal val LocalMediaCardFillWidth = compositionLocalOf { false }
 
 private class LastLit { var state: AppState = AppState.Hovered }
 

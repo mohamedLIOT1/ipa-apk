@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import com.composeunstyled.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import org.spotube.spotube.modules.settings.AutoDownloadMode
 import org.spotube.spotube.modules.settings.SettingsViewModel
 import org.spotube.spotube.modules.settings.UserSettings
 import org.spotube.spotube.modules.settings.DownloadFolderLocation
@@ -175,6 +176,36 @@ internal fun LazyListScope.downloadsSection(
                     onOptionSelected = { quality ->
                         settingsViewModel.updateSettings {
                             copy(downloadMusicQuality = quality)
+                        }
+                    }
+                )
+            },
+            {
+                SelectionSettingCard(
+                    title = "Auto-download while listening",
+                    subtitle = when (settings.autoDownloadOnListen) {
+                        AutoDownloadMode.OFF -> "Off — download songs manually"
+                        AutoDownloadMode.AT_70_PERCENT -> "Automatically saves after listening to 70%"
+                        AutoDownloadMode.ON_COMPLETE -> "Automatically saves after finishing the full song"
+                    },
+                    icon = {
+                        SettingsItemIcon(
+                            Iconsax.IconsaxDirectboxReceive,
+                            "Auto-download while listening"
+                        )
+                    },
+                    selectedOption = settings.autoDownloadOnListen,
+                    options = AutoDownloadMode.entries,
+                    optionLabel = { mode ->
+                        when (mode) {
+                            AutoDownloadMode.OFF -> "Off"
+                            AutoDownloadMode.AT_70_PERCENT -> "At 70% listened"
+                            AutoDownloadMode.ON_COMPLETE -> "Full song (100%)"
+                        }
+                    },
+                    onOptionSelected = { mode ->
+                        settingsViewModel.updateSettings {
+                            copy(autoDownloadOnListen = mode)
                         }
                     }
                 )

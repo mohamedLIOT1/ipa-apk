@@ -63,6 +63,7 @@ import org.spotube.spotube.modules.devices.DevicesViewModel
 import org.spotube.spotube.modules.devices.RemoteControlViewModel
 import org.spotube.spotube.modules.shell.ConnectStatusViewModel
 import org.spotube.spotube.modules.jam.JamViewModel
+import org.spotube.spotube.modules.downloads.AutoDownloadService
 import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.modules.downloads.DownloadsViewModel
 import org.spotube.spotube.modules.home.HomeScreenRepository
@@ -241,6 +242,7 @@ val sharedModules = module {
 
     // Downloads
     singleOf(::DownloadManager)
+    single { AutoDownloadService(get(), get(), get(), get()) } withOptions { createdAtStart() }
     viewModelOf(::DownloadsViewModel)
 
     // Playlist

@@ -16,7 +16,9 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import org.spotube.spotube.core.ui.component.cards.LocalMediaCardFillWidth
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -77,8 +79,11 @@ internal fun <T> LibraryMediaCollection(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (loading) items(8) { SkeletonTree(true) { skeleton(false) } }
-            else {
+            if (loading) items(8) {
+                CompositionLocalProvider(LocalMediaCardFillWidth provides true) {
+                    SkeletonTree(true) { skeleton(false) }
+                }
+            } else {
                 if (header != null) {
                     item(
                         key = "library_header",
@@ -87,8 +92,18 @@ internal fun <T> LibraryMediaCollection(
                         header(false)
                     }
                 }
-                itemsWithUniqueKeys(items, id = itemKey, keyPrefix = "media:") { itemContent(it, false) }
-                if (loadingMore) items(if (isCompact) 2 else 4) { SkeletonTree(true) { skeleton(false) } }
+                itemsWithUniqueKeys(items, id = itemKey, keyPrefix = "media:") {
+                    CompositionLocalProvider(LocalMediaCardFillWidth provides true) {
+                        itemContent(it, false)
+                    }
+                }
+                if (loadingMore) {
+                    items(if (isCompact) 2 else 4) {
+                        CompositionLocalProvider(LocalMediaCardFillWidth provides true) {
+                            SkeletonTree(true) { skeleton(false) }
+                        }
+                    }
+                }
             }
         }
     }

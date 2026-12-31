@@ -77,7 +77,16 @@ fun LibraryPlaylistsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val rivoProfile by rivoConnectService.profile.collectAsStateWithLifecycle()
     val rivoFollowing by rivoConnectService.followingList.collectAsStateWithLifecycle()
-    val rivoPlaylists = rivoProfile?.playlists.orEmpty()
+    val rivoPlaylists = rivoProfile?.playlists.orEmpty().filterNot { pl ->
+        val n = pl.name.trim().lowercase()
+        pl.id.equals("liked", ignoreCase = true) ||
+            pl.id.equals("liked-songs", ignoreCase = true) ||
+            pl.id.equals("saved_tracks", ignoreCase = true) ||
+            n == "liked songs" ||
+            n == "liked tracks" ||
+            n == "الأغاني المعجب بها" ||
+            n == "المفضلة"
+    }
     val followedArtists = rivoFollowing.filter { it.isArtist }
     LaunchedEffect(rivoProfile?.resolvedId) {
         if (rivoProfile != null && rivoFollowing.isEmpty()) {
