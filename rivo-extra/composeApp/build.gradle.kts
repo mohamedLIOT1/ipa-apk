@@ -58,10 +58,11 @@ val isNightly = providers.gradleProperty("nightly").map { it.toBoolean() }.getOr
 val desktopIconDir = if (isNightly) "icons/nightly" else "icons/stable"
 // Per-machine, git-ignored settings (signing, and buildNumber below).
 val localProps = Properties().apply {
-    val propertiesFile = project.file("local.properties")
-    if (propertiesFile.exists()) {
-        FileInputStream(propertiesFile).use { load(it) }
-    }
+    listOf(rootProject.file("local.properties"), project.file("local.properties"))
+        .filter { it.exists() }
+        .forEach { propertiesFile ->
+            FileInputStream(propertiesFile).use { load(it) }
+        }
 }
 // Nightlies are numbered by the CI run (-PbuildNumber=<run>, or GITHUB_RUN_NUMBER) so every build is traceable to its run.
 // Locally, put buildNumber=<installed nightly's number or higher> in composeApp/local.properties so a

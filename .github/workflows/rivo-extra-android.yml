@@ -58,9 +58,23 @@ jobs:
       - name: Package APK & Generate Delta Patch
         env:
           GH_TOKEN: ${{ github.token }}
+          HAS_KEYSTORE: ${{ secrets.RIVO_KEYSTORE_BASE64 != '' }}
         run: |
           APK_FILE=$(find composeApp/build/outputs/apk -name "*.apk" -type f | head -1)
           cp "$APK_FILE" RivoExtra-android.apk
+
+          if [ "$HAS_KEYSTORE" = "true" ]; then
+            APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner 2>/dev/null | sort -V | tail -n 1)
+            if [ -n "$APKSIGNER" ]; then
+              CERT_INFO=$("$APKSIGNER" verify --print-certs RivoExtra-android.apk)
+              echo "$CERT_INFO"
+              if echo "$CERT_INFO" | grep -q "CN=Android Debug"; then
+                echo "Error: APK was signed with ephemeral Android Debug keystore instead of persistent release keystore!" >&2
+                exit 1
+              fi
+            fi
+          fi
+
           NEW_VER=$(sed -n 's/^val version = "\([^"]*\)"/\1/p' composeApp/build.gradle.kts | head -n 1)
           echo "NEW_VER=$NEW_VER" >> "$GITHUB_ENV"
           echo "TAG=rivo-extra-v$NEW_VER" >> "$GITHUB_ENV"
