@@ -279,7 +279,7 @@ fun RivoProfileScreen(
                         }
                     }
 
-                    // 4 Separate Stat Boxes (matching profile_hero.jpg!)
+                    // 3 Clean Stat Boxes (removed regular Rivo's Liked Songs counter to avoid duplicate/mismatch with Rivo Extra)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -292,9 +292,6 @@ fun RivoProfileScreen(
                         }
                         ProfileStatTile("${state.followingCount}", "Following", RivoTealBright, Modifier.weight(1f)) {
                             viewModel.openSocialDialog(followers = false)
-                        }
-                        ProfileStatTile("${state.likedSongsCount}", "Liked Songs", RivoRed, Modifier.weight(1f)) {
-                            navigationCommands.navigateTo(Routes.SavedTracks)
                         }
                     }
 
@@ -477,7 +474,17 @@ fun RivoProfileScreen(
                 }
             }
 
-            // 3. Your Playlists (REAL MongoDB playlists with Eye Public/Private toggle!)
+            // 3. Your Playlists (filter out regular Rivo's Liked Songs playlist so it doesn't duplicate Rivo Extra's)
+            val visiblePlaylists = state.userPlaylists.filterNot { pl ->
+                val n = pl.name.trim().lowercase()
+                pl.id.equals("liked", ignoreCase = true) ||
+                    pl.id.equals("liked-songs", ignoreCase = true) ||
+                    pl.id.equals("saved_tracks", ignoreCase = true) ||
+                    n == "liked songs" ||
+                    n == "liked tracks" ||
+                    n == "الأغاني المعجب بها" ||
+                    n == "المفضلة"
+            }
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -495,7 +502,7 @@ fun RivoProfileScreen(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = "Your Playlists (${state.userPlaylists.size})",
+                            text = "Your Playlists (${visiblePlaylists.size})",
                             color = Color.White,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Black,
@@ -511,7 +518,7 @@ fun RivoProfileScreen(
                 }
             }
 
-            if (state.userPlaylists.isEmpty()) {
+            if (visiblePlaylists.isEmpty()) {
                 item {
                     Box(
                         modifier = Modifier
@@ -526,7 +533,7 @@ fun RivoProfileScreen(
                     }
                 }
             } else {
-                items(state.userPlaylists, key = { it.id.ifBlank { it.name } }) { pl ->
+                items(visiblePlaylists, key = { it.id.ifBlank { it.name } }) { pl ->
                     RivoAccountPlaylistRow(
                         playlist = pl,
                         onToggleVisibility = { viewModel.togglePlaylistVisibility(pl.id) },

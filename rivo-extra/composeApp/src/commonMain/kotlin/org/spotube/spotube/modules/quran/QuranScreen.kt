@@ -201,8 +201,8 @@ fun QuranScreen(
 
     val searchPlaceholder = when {
         showRadio -> "Search live stations..."
-        activeReciter != null -> "Search recitation or number (1-114)..."
-        else -> "Search reciters (Arabic or English)..."
+        activeReciter != null -> "Search surah or number (1-114)..."
+        else -> "Search reciter or surah (e.g. الكهف)..."
     }
 
     Column(
@@ -371,7 +371,7 @@ fun QuranScreen(
                 // Reciters Horizontal Selector
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("RECITERS (${filteredReciters.size})", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
+                        Text("RECITERS (${QURAN_RECITERS.size})", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 0.7.sp)
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             item {
                                 Box(
@@ -381,7 +381,6 @@ fun QuranScreen(
                                         .border(1.dp, if (activeReciter == null) QuranTealBright else QuranBorder, RoundedCornerShape(8.dp))
                                         .clickable {
                                             selectedReciter = null
-                                            query = ""
                                         }
                                         .padding(horizontal = 12.dp, vertical = 7.dp),
                                 ) {
@@ -397,7 +396,6 @@ fun QuranScreen(
                                         .border(1.dp, if (selected) QuranTealBright else QuranBorder, RoundedCornerShape(8.dp))
                                         .clickable {
                                             selectedReciter = reciter
-                                            query = ""
                                         }
                                         .padding(horizontal = 12.dp, vertical = 7.dp),
                                 ) {
@@ -409,14 +407,86 @@ fun QuranScreen(
                 }
 
                 if (activeReciter == null) {
-                    if (filteredReciters.isEmpty()) {
+                    val hasSurahResults = normQuery.isNotEmpty() && filteredSurahs.isNotEmpty()
+                    if (hasSurahResults) {
+                        val defaultReciter = QURAN_RECITERS.first()
                         item {
-                            Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-                                Text("No reciters match \"$query\"", color = QuranMuted, fontSize = 12.5.sp)
+                            Text(
+                                text = "SURAH RESULTS (${filteredSurahs.size})",
+                                color = QuranTealBright,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Black,
+                                letterSpacing = 0.7.sp,
+                            )
+                        }
+                        items(filteredSurahs, key = { "all_surah_${it.id}" }) { s ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(QuranCard)
+                                    .border(1.dp, QuranTeal.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        scope.launch {
+                                            audioPlayer.load(
+                                                playlist = listOf(
+                                                    MediaItem(
+                                                        title = s.name,
+                                                        artist = defaultReciter.displayName,
+                                                        album = "Holy Quran",
+                                                        duration = Duration.ZERO,
+                                                        coverURL = defaultReciter.photoUrl,
+                                                        url = "${defaultReciter.serverBase}${s.id.toString().padStart(3, '0')}.mp3",
+                                                    )
+                                                ),
+                                                autoPlay = true,
+                                                startPosition = 0,
+                                            )
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF22282C)),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(s.id.toString(), color = QuranTealBright, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(s.name, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("Tap to play • ${defaultReciter.displayName}", color = QuranMuted, fontSize = 10.5.sp)
+                                }
+                                Box(
+                                    modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(QuranTealBright),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    AppIcon(FeatherIcons.Play, contentDescription = "Play", tint = QuranInk, modifier = Modifier.size(13.dp))
+                                }
                             }
                         }
-                    } else {
+                    }
+
+                    if (filteredReciters.isEmpty() && !hasSurahResults) {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
+                                Text("No results match \"$query\"", color = QuranMuted, fontSize = 12.5.sp)
+                            }
+                        }
+                    } else if (filteredReciters.isNotEmpty()) {
                         // 2-Column Reciters Grid with Authentic Portraits!
+                        if (hasSurahResults) {
+                            item {
+                                Text(
+                                    text = "MATCHING RECITERS (${filteredReciters.size})",
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 0.7.sp,
+                                )
+                            }
+                        }
                         items(filteredReciters.chunked(2)) { pair ->
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 pair.forEach { reciter ->
