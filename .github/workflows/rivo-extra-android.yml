@@ -79,14 +79,14 @@ jobs:
           echo "NEW_VER=$NEW_VER" >> "$GITHUB_ENV"
           echo "TAG=rivo-extra-v$NEW_VER" >> "$GITHUB_ENV"
 
-          # Generate delta patches (.rpatch) from up to the last 4 previous versions
-          # so users who missed 1–4 releases still get a small ~25MB in-app delta update!
+          # Generate delta patches (.rpatch) from up to the last 8 previous versions
+          # so users who missed 1–8 releases still get a small ~25MB in-app delta update!
           AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1)
           PREV_TAGS=$(gh release list -R "${{ github.repository }}" --limit 20 --json tagName --jq '.[].tagName' \
             | grep -E '^rivo-extra-v[0-9]+\.[0-9]+\.[0-9]+' \
             | grep -v "^rivo-extra-v${NEW_VER}$" \
             | sort -V -r \
-            | head -n 4 || true)
+            | head -n 8 || true)
           echo "Previous releases to patch from: $PREV_TAGS"
           SEEN_VERS=""
           rm -f RivoExtra-patch-*.rpatch
@@ -132,7 +132,7 @@ jobs:
         with:
           tag_name: ${{ env.TAG }}
           name: Rivo Extra ${{ env.TAG }}
-          body: "Rivo Extra ${{ env.NEW_VER }} release (supports multi-version in-app delta `.rpatch` from the last 4 versions & full APK updates)."
+          body: "Rivo Extra ${{ env.NEW_VER }} release (supports multi-version in-app delta `.rpatch` from the last 8 versions & full APK updates)."
           files: |
             rivo-extra/RivoExtra-android.apk
             rivo-extra/RivoExtra-patch-*-to-*.rpatch
