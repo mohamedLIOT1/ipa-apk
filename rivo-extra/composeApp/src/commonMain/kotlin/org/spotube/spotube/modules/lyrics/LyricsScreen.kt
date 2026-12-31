@@ -121,19 +121,43 @@ fun LyricsScreen(
                     }
                 }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    MillenniumSegmentedButtonRow(Modifier.widthIn(max = 280.dp)) {
-                        MillenniumSegmentedButton(
-                            selected = uiState.mode == LyricType.SYNCED,
-                            onClick = { viewModel.setMode(LyricType.SYNCED) },
-                            shape = MillenniumSegmentedButtonDefaults.itemShape(0, 2),
-                            modifier = Modifier.weight(1f)
-                        ) { Text(stringResource(Res.string.lyrics_mode_synced)) }
-                        MillenniumSegmentedButton(
-                            selected = uiState.mode == LyricType.STATIC,
-                            onClick = { viewModel.setMode(LyricType.STATIC) },
-                            shape = MillenniumSegmentedButtonDefaults.itemShape(1, 2),
-                            modifier = Modifier.weight(1f)
-                        ) { Text(stringResource(Res.string.lyrics_mode_plain)) }
+                    val hasSurah = uiState.quranSurah != null
+                    if (hasSurah) {
+                        MillenniumSegmentedButtonRow(Modifier.widthIn(max = 320.dp)) {
+                            MillenniumSegmentedButton(
+                                selected = uiState.mode == LyricType.MUSHAF,
+                                onClick = { viewModel.setMode(LyricType.MUSHAF) },
+                                shape = MillenniumSegmentedButtonDefaults.itemShape(0, 3),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("المصحف") }
+                            MillenniumSegmentedButton(
+                                selected = uiState.mode == LyricType.SYNCED,
+                                onClick = { viewModel.setMode(LyricType.SYNCED) },
+                                shape = MillenniumSegmentedButtonDefaults.itemShape(1, 3),
+                                modifier = Modifier.weight(1f)
+                            ) { Text(stringResource(Res.string.lyrics_mode_synced)) }
+                            MillenniumSegmentedButton(
+                                selected = uiState.mode == LyricType.STATIC,
+                                onClick = { viewModel.setMode(LyricType.STATIC) },
+                                shape = MillenniumSegmentedButtonDefaults.itemShape(2, 3),
+                                modifier = Modifier.weight(1f)
+                            ) { Text(stringResource(Res.string.lyrics_mode_plain)) }
+                        }
+                    } else {
+                        MillenniumSegmentedButtonRow(Modifier.widthIn(max = 280.dp)) {
+                            MillenniumSegmentedButton(
+                                selected = uiState.mode == LyricType.SYNCED,
+                                onClick = { viewModel.setMode(LyricType.SYNCED) },
+                                shape = MillenniumSegmentedButtonDefaults.itemShape(0, 2),
+                                modifier = Modifier.weight(1f)
+                            ) { Text(stringResource(Res.string.lyrics_mode_synced)) }
+                            MillenniumSegmentedButton(
+                                selected = uiState.mode == LyricType.STATIC,
+                                onClick = { viewModel.setMode(LyricType.STATIC) },
+                                shape = MillenniumSegmentedButtonDefaults.itemShape(1, 2),
+                                modifier = Modifier.weight(1f)
+                            ) { Text(stringResource(Res.string.lyrics_mode_plain)) }
+                        }
                     }
                 }
                 Spacer(Modifier.width(48.dp))
@@ -174,6 +198,11 @@ fun LyricsScreen(
 @Composable
 private fun ColumnScope.LyricsBody(uiState: LyricsUiState, viewModel: LyricsViewModel) {
     when {
+        uiState.mode == LyricType.MUSHAF && uiState.quranSurah != null -> QuranMushafViewer(
+            surah = uiState.quranSurah,
+            modifier = Modifier.weight(1f).fillMaxWidth()
+        )
+
         uiState.isLoading -> CenteredMessage {
             MillenniumBarsLoader(size = 48.dp)
         }

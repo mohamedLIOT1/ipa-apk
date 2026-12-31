@@ -57,7 +57,8 @@ internal fun JamActiveSessionContent(
     isPlaying: Boolean,
     positionSeconds: Long,
     durationSeconds: Long,
-    queueCount: Int,
+    queueItems: List<MediaItem>,
+    onQueueItemClick: (Int) -> Unit,
     onCopyCode: () -> Unit,
     onInviteInChat: () -> Unit,
     onSyncAudio: () -> Unit,
@@ -386,6 +387,7 @@ internal fun JamActiveSessionContent(
     }
 
     // 4. JAM QUEUE Section
+    val queueCount = queueItems.size
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -421,7 +423,7 @@ internal fun JamActiveSessionContent(
             )
         }
     }
-    if (queueCount == 0) {
+    if (queueItems.isEmpty()) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -438,6 +440,101 @@ internal fun JamActiveSessionContent(
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.6.sp,
             )
+        }
+    } else {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .background(JamCard)
+                .border(1.dp, JamCardBorder, RoundedCornerShape(14.dp))
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            queueItems.forEachIndexed { idx, item ->
+                val isCurrent = currentTrack != null &&
+                    item.title == currentTrack.title &&
+                    item.artist == currentTrack.artist
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isCurrent) Color(0xFF0E2622) else Color(0xFF0C1412))
+                        .border(
+                            1.dp,
+                            if (isCurrent) JamTeal.copy(alpha = 0.6f) else Color(0xFF1A2825),
+                            RoundedCornerShape(10.dp),
+                        )
+                        .clickable { onQueueItemClick(idx) }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFF1B2B27)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (item.coverURL.isNotBlank()) {
+                            AsyncImage(
+                                model = item.coverURL,
+                                contentDescription = item.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.size(40.dp).clip(RoundedCornerShape(8.dp)),
+                            )
+                        } else {
+                            AppIcon(
+                                imageVector = FeatherIcons.Music,
+                                contentDescription = null,
+                                tint = JamTeal,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = item.title.ifBlank { "Untitled Track" },
+                            color = if (isCurrent) JamTeal else Color.White,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = item.artist.ifBlank { "Unknown Artist" },
+                            color = JamMuted,
+                            fontSize = 10.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (isCurrent) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(JamTeal)
+                                .padding(horizontal = 7.dp, vertical = 3.dp),
+                        ) {
+                            Text(
+                                text = "NOW",
+                                color = JamInk,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Black,
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = "${idx + 1}",
+                            color = JamMuted,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 6.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 

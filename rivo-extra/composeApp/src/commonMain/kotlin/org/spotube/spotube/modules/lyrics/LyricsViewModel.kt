@@ -26,6 +26,8 @@ import org.spotube.spotube.core.audioplayer.QueueEntry
 import org.spotube.spotube.modules.downloads.DownloadManager
 import org.spotube.spotube.modules.downloads.OfflineLyricsStore
 import org.spotube.spotube.modules.plugin.PluginManager
+import org.spotube.spotube.modules.quran.SurahMetadata
+import org.spotube.spotube.modules.quran.detectQuranSurah
 import kotlinx.coroutines.flow.MutableStateFlow
 import okio.FileSystem
 import okio.Path.Companion.toPath
@@ -45,7 +47,8 @@ import kotlin.time.Duration.Companion.milliseconds
 @Serializable
 enum class LyricType {
     STATIC,
-    SYNCED
+    SYNCED,
+    MUSHAF
 }
 
 data class LyricsUiState(
@@ -59,7 +62,8 @@ data class LyricsUiState(
     val trackArtists: String = "",
     val coverUrl: String = "",
     val coverBytes: ByteArray? = null,
-    val localCoverPath: String? = null)
+    val localCoverPath: String? = null,
+    val quranSurah: SurahMetadata? = null)
 
 class LyricsViewModel(
     private val pluginManager: PluginManager,
@@ -255,6 +259,8 @@ class LyricsViewModel(
                 }
                 if (entry is QueueEntry.StreamingTrack) {
                     val track = entry.track
+                    val artistsText = track.artists.joinToString(", ") { artist -> artist.name }
+                    val surah = detectQuranSurah(track.title, artistsText, track.album?.title.orEmpty())
                     val localMatch = downloadManager.findLocalDownload(
                         trackId = track.id,
                         title = track.title,
@@ -263,24 +269,30 @@ class LyricsViewModel(
                     _uiState.update {
                         it.copy(
                             trackTitle = track.title,
-                            trackArtists = track.artists.joinToString(", ") { artist -> artist.name },
+                            trackArtists = artistsText,
                             coverUrl = (track.album?.thumbnails ?: track.thumbnails)
                                 ?.firstOrNull()?.url.orEmpty(),
                             coverBytes = localMatch?.coverBytes?.takeIf { b -> b.isNotEmpty() },
                             localCoverPath = localMatch?.localCoverPath,
+                            quranSurah = surah,
+                            mode = if (surah != null) LyricType.MUSHAF else if (it.mode == LyricType.MUSHAF) LyricType.SYNCED else it.mode,
                         )
                     }
                 } else if (entry is QueueEntry.LocalTrack) {
+                    val artistsText = entry.artists.joinToString(", ")
+                    val surah = detectQuranSurah(entry.name, artistsText, entry.album.orEmpty())
                     val localMatch = downloadManager.downloadsFlow.value.firstOrNull { it.savedPath == entry.url }
                         ?: downloadManager.findLocalDownload("", entry.name, entry.artists)
                     _uiState.update {
                         it.copy(
                             trackTitle = entry.name,
-                            trackArtists = entry.artists.joinToString(", "),
+                            trackArtists = artistsText,
                             coverUrl = localMatch?.artworkUrl.orEmpty(),
                             coverBytes = entry.coverBytes?.takeIf { b -> b.isNotEmpty() }
                                 ?: localMatch?.coverBytes?.takeIf { b -> b.isNotEmpty() },
                             localCoverPath = localMatch?.localCoverPath,
+                            quranSurah = surah,
+                            mode = if (surah != null) LyricType.MUSHAF else if (it.mode == LyricType.MUSHAF) LyricType.SYNCED else it.mode,
                         )
                     }
                 }

@@ -338,6 +338,8 @@ class JamRoomService(
 
     fun jumpTo(index: Int) = control(JamCommand.JumpTo(index))
 
+    fun setPlaying(playing: Boolean) = control(JamCommand.SetPlaying(playing))
+
     /** Host-only. Applied locally; the queue broadcast carries the new shuffle flag. */
     fun toggleShuffle() {
         if (_role.value != JamRole.Host) return
@@ -391,6 +393,17 @@ class JamRoomService(
             is JamRoomEvent.Anchor -> {
                 anchor = event.anchor
                 if (_role.value == JamRole.Guest) onAnchor(event.anchor)
+            }
+            is JamRoomEvent.HostTimeRequest -> {
+                if (_role.value == JamRole.Host) {
+                    val current = audioPlayerQueue.currentQueueEntryFlow.value
+                    jamClient.reportHostTime(
+                        requesterSocketId = event.requesterSocketId,
+                        isPlaying = playIntent.value,
+                        positionMs = localPositionMs(),
+                        currentItem = current?.let(JamMediaItem::fromQueueEntry),
+                    )
+                }
             }
             // [JamRoomEvent.Command.from] is the server's word for who sent it; the body is the sender's.
             is JamRoomEvent.Command -> if (_role.value == JamRole.Host) applyCommand(event.command, event.from)

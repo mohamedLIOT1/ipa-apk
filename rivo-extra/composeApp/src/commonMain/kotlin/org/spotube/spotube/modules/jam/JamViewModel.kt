@@ -280,6 +280,22 @@ class JamViewModel(
         jamRoomService.requestSync()
     }
 
+    fun setPlaying(playing: Boolean) {
+        jamRoomService.setPlaying(playing)
+    }
+
+    fun skipNext() {
+        jamRoomService.skipNext()
+    }
+
+    fun skipPrevious() {
+        jamRoomService.skipPrevious()
+    }
+
+    fun jumpTo(index: Int) {
+        jamRoomService.jumpTo(index)
+    }
+
     fun clearError() {
         _localError.value = null
     }

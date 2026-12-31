@@ -225,7 +225,8 @@ fun JamScreen(
                         isPlaying = playerState == PlayerState.PLAYING,
                         positionSeconds = position.inWholeSeconds,
                         durationSeconds = duration.inWholeSeconds,
-                        queueCount = queue.size,
+                        queueItems = queue,
+                        onQueueItemClick = viewModel::jumpTo,
                         onCopyCode = {
                             clipboard.setText(AnnotatedString(state.roomCode.orEmpty()))
                             viewModel.onCodeCopied()
@@ -244,13 +245,10 @@ fun JamScreen(
                             }
                         },
                         onTogglePlay = {
-                            scope.launch {
-                                if (playerState == PlayerState.PLAYING) audioPlayer.pause()
-                                else audioPlayer.play()
-                            }
+                            viewModel.setPlaying(playerState != PlayerState.PLAYING)
                         },
-                        onSkipPrev = { scope.launch { audioPlayer.skipToPrevious() } },
-                        onSkipNext = { scope.launch { audioPlayer.skipToNext() } },
+                        onSkipPrev = viewModel::skipPrevious,
+                        onSkipNext = viewModel::skipNext,
                         onAddSong = { navigationCommands.navigateTo(Routes.Search) },
                         onLeave = viewModel::leave,
                         onKick = viewModel::kickParticipant,
@@ -496,7 +494,8 @@ internal fun SessionPanel(
             isPlaying = false,
             positionSeconds = 0L,
             durationSeconds = 0L,
-            queueCount = 0,
+            queueItems = emptyList(),
+            onQueueItemClick = {},
             onCopyCode = onCopy,
             onInviteInChat = {},
             onSyncAudio = onShare,

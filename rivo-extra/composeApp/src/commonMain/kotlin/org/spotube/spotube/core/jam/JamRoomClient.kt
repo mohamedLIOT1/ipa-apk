@@ -77,6 +77,7 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
     private var activeCode: String? = null
     private var selfSocketId: String? = null
     private var latestQueue: JamQueue? = null
+    private var lastAnchorIndex: Int = 0
     private var lastIsPlaying: Boolean = false
     private var lastPositionSec: Double = 0.0
 
@@ -187,8 +188,9 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
             }
             if (create) {
                 emit("jam:create_room", payload)
+            } else {
+                emit("jam:join_room", payload)
             }
-            emit("jam:join_room", payload)
 
             withTimeout(CONNECT_TIMEOUT_MS) { welcomeReady.await() }
         }.onFailure { err ->
@@ -200,18 +202,9 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
     fun sendQueue(queue: JamQueue) {
         latestQueue = queue
         val code = activeCode ?: return
-        val current = queue.items.firstOrNull() ?: return
-        val sourceUrl = current.url
-        val trackJson = buildJsonObject {
-            put("id", current.trackId.ifBlank { current.url })
-            put("trackId", current.trackId)
-            put("url", sourceUrl)
-            put("streamUrl", sourceUrl)
-            put("title", current.title)
-            put("artist", current.artist)
-            put("cover", current.coverUrl)
-            put("duration", current.durationMs / 1000.0)
-        }
+        val current = queue.items.getOrNull(lastAnchorIndex) ?: queue.items.firstOrNull() ?: return
+        val trackJson = jamItemToJson(current, current.url)
+        val queueJson = JsonArray(queue.items.take(25).map { jamItemToJson(it, it.url) })
         emit(
             "jam:sync_play_state",
             buildJsonObject {
@@ -219,6 +212,7 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
                 put("isPlaying", lastIsPlaying)
                 put("currentTime", lastPositionSec)
                 put("currentTrack", trackJson)
+                put("queue", queueJson)
             },
         )
     }
@@ -227,7 +221,9 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
         val code = activeCode ?: return
         lastIsPlaying = anchor.playing
         lastPositionSec = anchor.positionMs / 1000.0
+        if (anchor.index >= 0) lastAnchorIndex = anchor.index
         val current = latestQueue?.items?.getOrNull(anchor.index)
+            ?: latestQueue?.items?.firstOrNull { it.key == anchor.trackKey }
         val sourceUrl = anchor.source?.source?.externalUri ?: current?.url.orEmpty()
         emit(
             "jam:sync_play_state",
@@ -236,23 +232,44 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
                 put("isPlaying", anchor.playing)
                 put("currentTime", anchor.positionMs / 1000.0)
                 if (current != null) {
-                    put(
-                        "currentTrack",
-                        buildJsonObject {
-                            put("id", current.trackId.ifBlank { current.url })
-                            put("trackId", current.trackId)
-                            put("url", sourceUrl)
-                            put("streamUrl", sourceUrl)
-                            put("title", current.title)
-                            put("artist", current.artist)
-                            put("cover", current.coverUrl)
-                            put("duration", current.durationMs / 1000.0)
-                        },
-                    )
+                    put("currentTrack", jamItemToJson(current, sourceUrl))
                 }
             },
         )
     }
+
+    fun reportHostTime(
+        requesterSocketId: String,
+        isPlaying: Boolean,
+        positionMs: Long,
+        currentItem: JamMediaItem?,
+    ) {
+        val code = activeCode ?: return
+        emit(
+            "jam:report_host_time",
+            buildJsonObject {
+                put("roomCode", code)
+                put("requesterSocketId", requesterSocketId)
+                put("isPlaying", isPlaying)
+                put("currentTime", positionMs / 1000.0)
+                if (currentItem != null) {
+                    put("currentTrack", jamItemToJson(currentItem, currentItem.url))
+                }
+            },
+        )
+    }
+
+    private fun jamItemToJson(item: JamMediaItem, urlOverride: String): JsonObject =
+        buildJsonObject {
+            put("id", item.trackId.ifBlank { item.url })
+            put("trackId", item.trackId)
+            put("url", urlOverride)
+            put("streamUrl", urlOverride)
+            put("title", item.title)
+            put("artist", item.artist)
+            put("cover", item.coverUrl)
+            put("duration", item.durationMs / 1000.0)
+        }
 
     fun sendCommand(command: JamCommand) {
         val code = activeCode ?: return
@@ -377,19 +394,28 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
             "jam:room_created", "jam:room_updated", "jam_updated" -> {
                 val hostOnly = data["hostOnlyControl"]?.jsonPrimitive?.booleanOrNull ?: false
                 _hostOnlyControl.value = hostOnly
+                var resolvedSelfId: String? = selfId
                 val members = data["members"]?.jsonArray.orEmpty().mapNotNull { el ->
                     val obj = el as? JsonObject ?: return@mapNotNull null
                     val id = obj["id"]?.jsonPrimitive?.content
                         ?: obj["_id"]?.jsonPrimitive?.content
                         ?: obj["socketId"]?.jsonPrimitive?.content
                         ?: return@mapNotNull null
+                    val sockId = obj["socketId"]?.jsonPrimitive?.content
+                    if (!selfSocketId.isNullOrBlank() && sockId == selfSocketId) {
+                        resolvedSelfId = id
+                    }
                     val name = obj["name"]?.jsonPrimitive?.content ?: "Listener"
                     val isHost = obj["isHost"]?.jsonPrimitive?.booleanOrNull ?: false
                     JamParticipant(id = id, displayName = name, isHost = isHost)
                 }
+                if (!resolvedSelfId.isNullOrBlank()) {
+                    selfId = resolvedSelfId
+                }
                 val hostId = members.firstOrNull { it.isHost }?.id
                     ?: data["hostUserId"]?.jsonPrimitive?.content
                     ?: data["hostId"]?.jsonPrimitive?.content
+                    ?: resolvedSelfId
                     ?: clientKey
                 val isPlaying = data["isPlaying"]?.jsonPrimitive?.booleanOrNull ?: false
                 val currentTimeMs = ((data["currentTime"]?.jsonPrimitive?.doubleOrNull ?: 0.0) * 1000.0).toLong()
@@ -397,24 +423,35 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
                 lastIsPlaying = isPlaying
                 lastPositionSec = currentTimeMs / 1000.0
 
-                val queue = (data["currentTrack"] as? JsonObject)
-                    ?.let(::parseTrackToJamItem)
-                    ?.let { JamQueue(items = listOf(it)) }
-                    ?: latestQueue
-                    ?: JamQueue(items = emptyList())
+                val serverTrack = (data["currentTrack"] as? JsonObject)?.let(::parseTrackToJamItem)
+                val serverQueueItems = data["queue"]?.jsonArray.orEmpty()
+                    .mapNotNull { (it as? JsonObject)?.let(::parseTrackToJamItem) }
+                val mergedItems = when {
+                    serverTrack != null && serverQueueItems.isNotEmpty() -> {
+                        val rest = serverQueueItems.filterNot { it.key == serverTrack.key }
+                        listOf(serverTrack) + rest
+                    }
+                    serverQueueItems.isNotEmpty() -> serverQueueItems
+                    serverTrack != null -> listOf(serverTrack)
+                    else -> latestQueue?.items.orEmpty()
+                }
+                val queue = JamQueue(items = mergedItems)
+                val queueChanged = mergedItems.isNotEmpty() && mergedItems != latestQueue?.items
                 latestQueue = queue
-                val currentKey = queue.items.firstOrNull()?.let { it.trackId.ifBlank { it.url } }.orEmpty()
+                val currentKey = serverTrack?.key
+                    ?: queue.items.firstOrNull()?.key.orEmpty()
                 val anchor = JamAnchor(
                     trackKey = currentKey,
                     index = 0,
                     positionMs = currentTimeMs,
                     serverTimeMs = updatedAt,
                     playing = isPlaying,
+                    advancing = isPlaying,
                 )
                 if (!welcomeReady.isCompleted) {
                     welcomeReady.complete(
                         JamRoomEvent.Welcome(
-                            you = clientKey,
+                            you = resolvedSelfId ?: clientKey,
                             host = hostId,
                             participants = members,
                             queue = queue,
@@ -423,7 +460,17 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
                     )
                 } else {
                     _events.emit(JamRoomEvent.Presence(host = hostId, participants = members))
+                    if (queueChanged) {
+                        _events.emit(JamRoomEvent.Queue(queue))
+                    }
+                    if (currentKey.isNotBlank()) {
+                        _events.emit(JamRoomEvent.Anchor(anchor))
+                    }
                 }
+            }
+            "jam:get_host_time" -> {
+                val requester = data["requesterSocketId"]?.jsonPrimitive?.content ?: return
+                _events.emit(JamRoomEvent.HostTimeRequest(requester))
             }
             "jam:sync_play_state" -> {
                 val initiator = data["initiatorId"]?.jsonPrimitive?.content
@@ -436,20 +483,26 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
                 lastIsPlaying = isPlaying
                 lastPositionSec = currentTimeMs / 1000.0
 
-                val trackObj = data["currentTrack"] as? JsonObject
-                if (trackObj != null) {
-                    val item = parseTrackToJamItem(trackObj)
-                    if (item != null) {
-                        val currentItem = latestQueue?.items?.firstOrNull()
-                        if (currentItem == null || currentItem.trackId != item.trackId || currentItem.url != item.url || currentItem.title != item.title) {
-                            val nextQueue = JamQueue(items = listOf(item))
-                            latestQueue = nextQueue
-                            _events.emit(JamRoomEvent.Queue(nextQueue))
-                        }
+                val trackItem = (data["currentTrack"] as? JsonObject)?.let(::parseTrackToJamItem)
+                val serverQueueItems = data["queue"]?.jsonArray.orEmpty()
+                    .mapNotNull { (it as? JsonObject)?.let(::parseTrackToJamItem) }
+                val mergedItems = when {
+                    trackItem != null && serverQueueItems.isNotEmpty() -> {
+                        val rest = serverQueueItems.filterNot { it.key == trackItem.key }
+                        listOf(trackItem) + rest
                     }
+                    serverQueueItems.isNotEmpty() -> serverQueueItems
+                    trackItem != null -> listOf(trackItem)
+                    else -> emptyList()
+                }
+                if (mergedItems.isNotEmpty() && mergedItems != latestQueue?.items) {
+                    val nextQueue = JamQueue(items = mergedItems)
+                    latestQueue = nextQueue
+                    _events.emit(JamRoomEvent.Queue(nextQueue))
                 }
 
-                val currentKey = latestQueue?.items?.firstOrNull()?.let { it.trackId.ifBlank { it.url } }.orEmpty()
+                val currentKey = trackItem?.key
+                    ?: latestQueue?.items?.firstOrNull()?.key.orEmpty()
                 _events.emit(
                     JamRoomEvent.Anchor(
                         JamAnchor(
@@ -458,6 +511,7 @@ class JamRoomClient(httpClientFactory: HttpClientFactory) {
                             positionMs = currentTimeMs,
                             serverTimeMs = serverMs,
                             playing = isPlaying,
+                            advancing = isPlaying,
                         )
                     )
                 )
@@ -521,6 +575,7 @@ sealed interface JamRoomEvent {
     data class Presence(val host: String?, val participants: List<JamParticipant>) : JamRoomEvent
     data class Queue(val queue: JamQueue) : JamRoomEvent
     data class Anchor(val anchor: JamAnchor) : JamRoomEvent
+    data class HostTimeRequest(val requesterSocketId: String) : JamRoomEvent
     data class Command(val from: String, val command: JamCommand) : JamRoomEvent
     data class Closed(val code: String, val message: String) : JamRoomEvent
 }

@@ -117,9 +117,11 @@ data class JamMediaItem(
      * whatever a peer chose), https covers only, and bounded text. Null if unusable.
      */
     fun sanitized(): JamMediaItem? {
-        if (trackId.isBlank() || trackId.length > MAX_ID_LENGTH) return null
+        val safeUrl = url.takeIf { it.startsWith("https://") && it.length <= MAX_URL_LENGTH }.orEmpty()
+        if ((trackId.isBlank() || trackId.length > MAX_ID_LENGTH) && safeUrl.isBlank()) return null
         return copy(
-            url = "",
+            url = safeUrl,
+            trackId = trackId.take(MAX_ID_LENGTH),
             title = title.take(MAX_TEXT_LENGTH),
             artist = artist.take(MAX_TEXT_LENGTH),
             album = album.take(MAX_TEXT_LENGTH),

@@ -409,17 +409,19 @@ fun QuranScreen(
                 if (activeReciter == null) {
                     val hasSurahResults = normQuery.isNotEmpty() && filteredSurahs.isNotEmpty()
                     if (hasSurahResults) {
-                        val defaultReciter = QURAN_RECITERS.first()
+                        val surahMatches = filteredSurahs.take(3).flatMap { s ->
+                            QURAN_RECITERS.map { reciter -> s to reciter }
+                        }
                         item {
                             Text(
-                                text = "SURAH RESULTS (${filteredSurahs.size})",
+                                text = "SURAH RESULTS (${surahMatches.size})",
                                 color = QuranTealBright,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 0.7.sp,
                             )
                         }
-                        items(filteredSurahs, key = { "all_surah_${it.id}" }) { s ->
+                        items(surahMatches, key = { (s, r) -> "all_surah_${s.id}_${r.id}" }) { (s, reciter) ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -428,19 +430,21 @@ fun QuranScreen(
                                     .border(1.dp, QuranTeal.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                                     .clickable {
                                         scope.launch {
+                                            val startIdx = surahList.indexOfFirst { it.id == s.id }.coerceAtLeast(0)
+                                            val queue = (if (surahList.isNotEmpty()) surahList else listOf(s)).map { qItem ->
+                                                MediaItem(
+                                                    title = qItem.name,
+                                                    artist = reciter.displayName,
+                                                    album = "Holy Quran",
+                                                    duration = Duration.ZERO,
+                                                    coverURL = reciter.photoUrl,
+                                                    url = "${reciter.serverBase}${qItem.id.toString().padStart(3, '0')}.mp3",
+                                                )
+                                            }
                                             audioPlayer.load(
-                                                playlist = listOf(
-                                                    MediaItem(
-                                                        title = s.name,
-                                                        artist = defaultReciter.displayName,
-                                                        album = "Holy Quran",
-                                                        duration = Duration.ZERO,
-                                                        coverURL = defaultReciter.photoUrl,
-                                                        url = "${defaultReciter.serverBase}${s.id.toString().padStart(3, '0')}.mp3",
-                                                    )
-                                                ),
+                                                playlist = queue,
                                                 autoPlay = true,
-                                                startPosition = 0,
+                                                startPosition = startIdx,
                                             )
                                         }
                                     }
@@ -449,14 +453,26 @@ fun QuranScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Box(
-                                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF22282C)),
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF15342E))
+                                        .border(1.2.dp, QuranTeal, CircleShape),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(s.id.toString(), color = QuranTealBright, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                                    AppIcon(FeatherIcons.BookOpen, contentDescription = null, tint = QuranTealBright, modifier = Modifier.size(16.dp))
+                                    if (reciter.photoUrl.isNotBlank()) {
+                                        AsyncImage(
+                                            model = reciter.photoUrl,
+                                            contentDescription = reciter.displayName,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                        )
+                                    }
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(s.name, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("Tap to play • ${defaultReciter.displayName}", color = QuranMuted, fontSize = 10.5.sp)
+                                    Text("${reciter.displayName} • #${s.id}", color = QuranMuted, fontSize = 10.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                                 Box(
                                     modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(QuranTealBright),
@@ -620,14 +636,26 @@ fun QuranScreen(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 Box(
-                                    modifier = Modifier.size(34.dp).clip(RoundedCornerShape(8.dp)).background(Color(0xFF22282C)),
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF15342E))
+                                        .border(1.2.dp, QuranTeal, CircleShape),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Text(item.id.toString(), color = QuranTealBright, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                                    AppIcon(FeatherIcons.BookOpen, contentDescription = null, tint = QuranTealBright, modifier = Modifier.size(16.dp))
+                                    if (activeReciter.photoUrl.isNotBlank()) {
+                                        AsyncImage(
+                                            model = activeReciter.photoUrl,
+                                            contentDescription = activeReciter.displayName,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                        )
+                                    }
                                 }
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(item.name, color = Color.White, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(activeReciter.displayName, color = QuranMuted, fontSize = 10.5.sp)
+                                    Text("${activeReciter.displayName} • #${item.id}", color = QuranMuted, fontSize = 10.5.sp)
                                 }
                                 Box(
                                     modifier = Modifier.size(32.dp).clip(RoundedCornerShape(8.dp)).background(QuranTealBright),
