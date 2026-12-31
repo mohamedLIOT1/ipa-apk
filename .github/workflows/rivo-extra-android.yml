@@ -79,19 +79,37 @@ jobs:
           echo "NEW_VER=$NEW_VER" >> "$GITHUB_ENV"
           echo "TAG=rivo-extra-v$NEW_VER" >> "$GITHUB_ENV"
 
-          # Download previous APK from rivo-extra-latest to build a small delta patch
-          if gh release download rivo-extra-latest -p "RivoExtra-android.apk" -R "${{ github.repository }}" -O /tmp/prev.apk 2>/dev/null; then
-            AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1)
-            OLD_VER=""
-            if [ -n "$AAPT2" ]; then
-              OLD_VER=$("$AAPT2" dump badging /tmp/prev.apk 2>/dev/null | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n 1)
+          # Generate delta patches (.rpatch) from up to the last 4 previous versions
+          # so users who missed 1–4 releases still get a small ~25MB in-app delta update!
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 2>/dev/null | sort -V | tail -n 1)
+          PREV_TAGS=$(gh release list -R "${{ github.repository }}" --limit 20 --json tagName --jq '.[].tagName' \
+            | grep -E '^rivo-extra-v[0-9]+\.[0-9]+\.[0-9]+' \
+            | grep -v "^rivo-extra-v${NEW_VER}$" \
+            | sort -V -r \
+            | head -n 4 || true)
+          echo "Previous releases to patch from: $PREV_TAGS"
+          SEEN_VERS=""
+          rm -f RivoExtra-patch-*.rpatch
+          for OLD_TAG in $PREV_TAGS; do
+            PREV_APK="/tmp/prev_${OLD_TAG}.apk"
+            if gh release download "$OLD_TAG" -p "RivoExtra-android.apk" -R "${{ github.repository }}" -O "$PREV_APK" 2>/dev/null; then
+              OLD_VER=""
+              if [ -n "$AAPT2" ]; then
+                OLD_VER=$("$AAPT2" dump badging "$PREV_APK" 2>/dev/null | sed -n "s/.*versionName='\([^']*\)'.*/\1/p" | head -n 1)
+              fi
+              if [ -z "$OLD_VER" ]; then
+                OLD_VER="${OLD_TAG#rivo-extra-v}"
+              fi
+              if [ -n "$OLD_VER" ] && [ "$OLD_VER" != "$NEW_VER" ] && ! echo "$SEEN_VERS" | grep -qx "$OLD_VER"; then
+                SEEN_VERS="${SEEN_VERS}"$'\n'"${OLD_VER}"
+                PATCH_NAME="RivoExtra-patch-${OLD_VER}-to-${NEW_VER}.rpatch"
+                echo "Generating $PATCH_NAME from $OLD_TAG..."
+                python3 scripts/make_apk_patch.py "$PREV_APK" RivoExtra-android.apk "$PATCH_NAME" || true
+              fi
+              rm -f "$PREV_APK"
             fi
-            if [ -n "$OLD_VER" ] && [ "$OLD_VER" != "$NEW_VER" ]; then
-              PATCH_NAME="RivoExtra-patch-${OLD_VER}-to-${NEW_VER}.rpatch"
-              python3 scripts/make_apk_patch.py /tmp/prev.apk RivoExtra-android.apk "$PATCH_NAME"
-              echo "PATCH_FILE=rivo-extra/$PATCH_NAME" >> "$GITHUB_ENV"
-            fi
-          fi
+          done
+          ls -lh RivoExtra-patch-*.rpatch 2>/dev/null || echo "No patches generated"
 
       - name: Upload RivoExtra-android.apk
         uses: actions/upload-artifact@v4
@@ -99,23 +117,23 @@ jobs:
           name: rivo-extra-android-apk
           path: rivo-extra/RivoExtra-android.apk
 
-      - name: Publish APK & Patch to rivo-extra-latest
+      - name: Publish APK & Patches to rivo-extra-latest
         uses: softprops/action-gh-release@v2
         with:
           tag_name: rivo-extra-latest
           name: Rivo Extra Latest (APK & IPA)
           files: |
             rivo-extra/RivoExtra-android.apk
-            ${{ env.PATCH_FILE }}
+            rivo-extra/RivoExtra-patch-*-to-*.rpatch
           make_latest: "true"
 
-      - name: Publish Versioned OTA Release (${{ env.TAG }})
+      - name: Publish Versioned Delta Release (${{ env.TAG }})
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.TAG }}
           name: Rivo Extra ${{ env.TAG }}
-          body: "Rivo Extra ${{ env.NEW_VER }} release (supports in-app delta `.rpatch` & full APK updates)."
+          body: "Rivo Extra ${{ env.NEW_VER }} release (supports multi-version in-app delta `.rpatch` from the last 4 versions & full APK updates)."
           files: |
             rivo-extra/RivoExtra-android.apk
-            ${{ env.PATCH_FILE }}
+            rivo-extra/RivoExtra-patch-*-to-*.rpatch
           make_latest: "false"
